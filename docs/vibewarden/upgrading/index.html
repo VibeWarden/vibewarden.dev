@@ -1186,6 +1186,24 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#invalid-host-rejected-with-400-compression-ignores-request-no-transform-v0240" class="md-nav__link">
+    <span class="md-ellipsis">
+      Invalid Host rejected with 400; compression ignores request no-transform (v0.24.0)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#observability-stack-grafana-133-v0240" class="md-nav__link">
+    <span class="md-ellipsis">
+      Observability stack: Grafana 13.3 (v0.24.0)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#observability-stack-grafana-132-v0224" class="md-nav__link">
     <span class="md-ellipsis">
       Observability stack: Grafana 13.2 (v0.22.4)
@@ -1630,6 +1648,24 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#invalid-host-rejected-with-400-compression-ignores-request-no-transform-v0240" class="md-nav__link">
+    <span class="md-ellipsis">
+      Invalid Host rejected with 400; compression ignores request no-transform (v0.24.0)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#observability-stack-grafana-133-v0240" class="md-nav__link">
+    <span class="md-ellipsis">
+      Observability stack: Grafana 13.3 (v0.24.0)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#observability-stack-grafana-132-v0224" class="md-nav__link">
     <span class="md-ellipsis">
       Observability stack: Grafana 13.2 (v0.22.4)
@@ -2032,6 +2068,29 @@ No config change is required — this takes effect on upgrade, without a
   you were using an operator override to loosen a header on the admin API or
   login page specifically, that override was never effective and remains so.</li>
 </ul>
+<hr />
+<h3 id="invalid-host-rejected-with-400-compression-ignores-request-no-transform-v0240">Invalid <code>Host</code> rejected with 400; compression ignores request <code>no-transform</code> (v0.24.0)<a class="headerlink" href="#invalid-host-rejected-with-400-compression-ignores-request-no-transform-v0240" title="Permanent link">&para;</a></h3>
+<p>v0.24.0 moves the embedded Caddy to 2.11.9, which changes two request-handling
+behaviours. No config change is required for either.</p>
+<ul>
+<li><strong>Requests with an invalid or dots-only <code>Host</code> header now get <code>400 Bad Request</code></strong>
+  before any route runs. If a script or health check sends a malformed <code>Host</code>,
+  update it to send a valid one.</li>
+<li><strong>Response compression (<code>compression.enabled</code>, default <code>true</code>) no longer honours
+  a request's <code>Cache-Control: no-transform</code>.</strong> A client that accepts a compressed
+  encoding gets a compressed body even if it asked not to have the response
+  transformed. A <code>no-transform</code> on the upstream's <em>response</em> is still honoured.
+  Compressed responses and those it declines to compress now always carry
+  <code>Vary: Accept-Encoding</code>, so a cache or CDN in front of VibeWarden may now store
+  separate entries per <code>Accept-Encoding</code>.</li>
+</ul>
+<hr />
+<h3 id="observability-stack-grafana-133-v0240">Observability stack: Grafana 13.3 (v0.24.0)<a class="headerlink" href="#observability-stack-grafana-133-v0240" title="Permanent link">&para;</a></h3>
+<p>The generated compose file now pins <code>grafana/grafana:13.3.2</code>, which carries eighteen
+CVE fixes. This only affects projects running the <code>observability</code> profile.
+Regenerate to pick it up. As with 13.2, Grafana migrates the <code>grafana-data</code>
+volume forward on first start, so going back to 13.2 needs a fresh volume. If you
+customised <code>grafana.ini</code>, the <code>[marketplace]</code> section is now <code>[plugins_marketplace]</code>.</p>
 <hr />
 <h3 id="observability-stack-grafana-132-v0224">Observability stack: Grafana 13.2 (v0.22.4)<a class="headerlink" href="#observability-stack-grafana-132-v0224" title="Permanent link">&para;</a></h3>
 <p>The generated compose file now pins <code>grafana/grafana:13.2.4</code>. This only affects
