@@ -1367,7 +1367,7 @@ shipped in the bundle — operators and AI agents own the
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>  docker-compose.yml    # image: pinned, never build:
 </span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>  vibewarden.yaml       # merged base + production override, strict-validated
 </span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>  sample.env            # regenerated every run — commit this
-</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>  .env                  # first-run only; --overwrite to replace
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>  .env                  # first-run only; --overwrite to replace + rotate
 </span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>  image.tar             # omit with --skip-image for registry-pull flows
 </span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>  README.md             # the deploy contract — read this on the host
 </span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>  kratos/               # anything the generator produces (auth, credentials…)
@@ -1388,7 +1388,7 @@ shipped in the bundle — operators and AI agents own the
 </tr>
 <tr>
 <td><code>--overwrite</code></td>
-<td>Replace an existing <code>.env</code> in the output dir. First run writes it; subsequent runs preserve the user's edits unless <code>--overwrite</code> is set.</td>
+<td>Replace an existing <code>.env</code> in the output dir <strong>and</strong> rotate the credentials behind it. First run writes both; subsequent runs preserve the user's <code>.env</code> edits and reuse the <code>.credentials</code> already there unless <code>--overwrite</code> is set. Use it (or a fresh <code>--output</code>) when a bundle needs its own credential set — bundling for a second host, say.</td>
 </tr>
 <tr>
 <td><code>--skip-image</code></td>

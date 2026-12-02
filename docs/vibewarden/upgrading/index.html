@@ -1186,6 +1186,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#generated-credentials-are-reused-across-runs-vibew-down-v-deletes-them-v0240" class="md-nav__link">
+    <span class="md-ellipsis">
+      Generated credentials are reused across runs; vibew down -v deletes them (v0.24.0)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#invalid-host-rejected-with-400-compression-ignores-request-no-transform-v0240" class="md-nav__link">
     <span class="md-ellipsis">
       Invalid Host rejected with 400; compression ignores request no-transform (v0.24.0)
@@ -1648,6 +1657,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#generated-credentials-are-reused-across-runs-vibew-down-v-deletes-them-v0240" class="md-nav__link">
+    <span class="md-ellipsis">
+      Generated credentials are reused across runs; vibew down -v deletes them (v0.24.0)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#invalid-host-rejected-with-400-compression-ignores-request-no-transform-v0240" class="md-nav__link">
     <span class="md-ellipsis">
       Invalid Host rejected with 400; compression ignores request no-transform (v0.24.0)
@@ -2069,6 +2087,48 @@ No config change is required — this takes effect on upgrade, without a
   login page specifically, that override was never effective and remains so.</li>
 </ul>
 <hr />
+<h3 id="generated-credentials-are-reused-across-runs-vibew-down-v-deletes-them-v0240">Generated credentials are reused across runs; <code>vibew down -v</code> deletes them (v0.24.0)<a class="headerlink" href="#generated-credentials-are-reused-across-runs-vibew-down-v-deletes-them-v0240" title="Permanent link">&para;</a></h3>
+<p>Up to v0.23.0, every <code>vibew dev</code>, <code>vibew generate</code> and <code>vibew obs up</code> wrote fresh
+random credentials to <code>.vibewarden/generated/.credentials</code> (ADR-009 requirement 2).
+The <code>kratos-db</code> volume survives across runs and Postgres only honours
+<code>POSTGRES_PASSWORD</code> when it initialises an <em>empty</em> volume, so the second run in any
+project left <code>kratos-migrate</code> unable to authenticate and <code>vibew dev</code> stalled for
+minutes. Since v0.24.0 credentials are generated <strong>once per project</strong> and reused;
+only missing or empty values are filled in (ADR-115).</p>
+<div class="admonition warning">
+<p class="admonition-title">One <code>vibew down -v --yes</code> is required if your project is already stuck</p>
+<p>Projects whose <code>kratos-db</code> volume holds a password from a pre-v0.24.0 run are
+<strong>not</strong> auto-repaired: the now-reused <code>.credentials</code> is still the wrong password
+for that volume. Run this once after upgrading (it destroys local auth data —
+users and sessions):</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>vibew<span class="w"> </span>down<span class="w"> </span>-v<span class="w"> </span>--yes
+</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>vibew<span class="w"> </span>dev
+</span></code></pre></div>
+<p>From then on repeated <code>vibew dev</code> keeps your local users and sessions.</p>
+</div>
+<p>Two other changes come with it, neither requiring a config change:</p>
+<ul>
+<li><strong><code>vibew generate --rotate-credentials</code></strong> forces fresh values on demand and warns
+  that <code>vibew down -v --yes</code> is then required before the next start. On <code>vibew dev</code>
+  the rotation and the volume removal have to happen in one run, so the working form
+  is <code>vibew dev --rebuild --volumes --rotate-credentials</code>; a bare <code>vibew dev
+  --rotate-credentials</code> is refused on a vibew-managed Kratos stack and names that
+  command.</li>
+<li><strong><code>vibew down -v</code> (and <code>vibew dev --rebuild --volumes</code>) now also delete
+  <code>.vibewarden/generated/.credentials</code> and <code>.vibewarden/generated/.env</code></strong>, so the
+  credentials and the volume they unlock are destroyed together. <code>vibew secret get</code>
+  finds nothing until the next <code>vibew dev</code> or <code>vibew generate</code>. Nothing is deleted
+  in a directory with no generated compose file.</li>
+</ul>
+<p><code>vibew bundle</code> inherits the same reuse: re-bundling into an output directory that
+already holds a <code>.credentials</code> keeps those values, so a host that preserved its
+Postgres volume across deploys keeps authenticating. The flip side is that two bundles
+from one output directory ship the same secrets — use <code>vibew bundle --overwrite</code>
+(which replaces the <code>.env</code> <strong>and</strong> rotates the credentials behind it) or a fresh
+<code>--output</code> directory when a second host needs its own set. If a host's volume was
+initialised with credentials you have since rotated, remove the volume on that host or
+copy its existing <code>POSTGRES_PASSWORD</code> into the bundle before deploying.</p>
+<hr />
 <h3 id="invalid-host-rejected-with-400-compression-ignores-request-no-transform-v0240">Invalid <code>Host</code> rejected with 400; compression ignores request <code>no-transform</code> (v0.24.0)<a class="headerlink" href="#invalid-host-rejected-with-400-compression-ignores-request-no-transform-v0240" title="Permanent link">&para;</a></h3>
 <p>v0.24.0 moves the embedded Caddy to 2.11.9, which changes two request-handling
 behaviours. No config change is required for either.</p>
@@ -2148,27 +2208,27 @@ keys, which is what mainstream providers issue.</p>
 OpenTelemetry as the unified telemetry foundation.</p>
 <p><strong>Automatic migration:</strong> VibeWarden auto-migrates <code>metrics:</code> settings to <code>telemetry:</code>
 at startup and logs a deprecation warning:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>[WARN] config: "metrics" block is deprecated and will be removed in the next major version. Migrate to "telemetry:". See https://vibewarden.dev/docs/upgrading#metrics-telemetry
+<div class="language-text highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>[WARN] config: "metrics" block is deprecated and will be removed in the next major version. Migrate to "telemetry:". See https://vibewarden.dev/docs/upgrading#metrics-telemetry
 </span></code></pre></div>
 <p><strong>Manual migration:</strong> Update <code>vibewarden.yaml</code> before the next major release:</p>
 <div class="tabbed-set tabbed-alternate" data-tabs="1:2"><input checked="checked" id="__tabbed_1_1" name="__tabbed_1" type="radio" /><input id="__tabbed_1_2" name="__tabbed_1" type="radio" /><div class="tabbed-labels"><label for="__tabbed_1_1">Before (deprecated)</label><label for="__tabbed_1_2">After (current)</label></div>
 <div class="tabbed-content">
 <div class="tabbed-block">
-<div class="language-yaml highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="nt">metrics</span><span class="p">:</span>
-</span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="w">  </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
-</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="w">  </span><span class="nt">path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/_vibewarden/metrics</span>
-</span><span id="__span-13-4"><a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="w">  </span><span class="nt">labels</span><span class="p">:</span>
-</span><span id="__span-13-5"><a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="w">    </span><span class="nt">app</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my-api</span>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="nt">metrics</span><span class="p">:</span>
+</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="w">  </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="w">  </span><span class="nt">path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/_vibewarden/metrics</span>
+</span><span id="__span-14-4"><a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="w">  </span><span class="nt">labels</span><span class="p">:</span>
+</span><span id="__span-14-5"><a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="w">    </span><span class="nt">app</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my-api</span>
 </span></code></pre></div>
 </div>
 <div class="tabbed-block">
-<div class="language-yaml highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="nt">telemetry</span><span class="p">:</span>
-</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="w">  </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
-</span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="w">  </span><span class="nt">prometheus</span><span class="p">:</span>
-</span><span id="__span-14-4"><a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="w">    </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
-</span><span id="__span-14-5"><a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="w">    </span><span class="nt">path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/_vibewarden/metrics</span>
-</span><span id="__span-14-6"><a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a><span class="w">  </span><span class="nt">labels</span><span class="p">:</span>
-</span><span id="__span-14-7"><a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a><span class="w">    </span><span class="nt">app</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my-api</span>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="nt">telemetry</span><span class="p">:</span>
+</span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="w">  </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</span><span id="__span-15-3"><a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="w">  </span><span class="nt">prometheus</span><span class="p">:</span>
+</span><span id="__span-15-4"><a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="w">    </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</span><span id="__span-15-5"><a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="w">    </span><span class="nt">path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/_vibewarden/metrics</span>
+</span><span id="__span-15-6"><a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="w">  </span><span class="nt">labels</span><span class="p">:</span>
+</span><span id="__span-15-7"><a id="__codelineno-15-7" name="__codelineno-15-7" href="#__codelineno-15-7"></a><span class="w">    </span><span class="nt">app</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my-api</span>
 </span></code></pre></div>
 </div>
 </div>
@@ -2181,13 +2241,13 @@ at startup and logs a deprecation warning:</p>
 <li>
 <p><strong>Read the release notes</strong> for every version between your current version and the
    target. Look for entries marked <strong>Breaking</strong> or <strong>Deprecated</strong>.</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>./vibew<span class="w"> </span>version<span class="w">   </span><span class="c1"># note your current version</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>./vibew<span class="w"> </span>version<span class="w">   </span><span class="c1"># note your current version</span>
 </span></code></pre></div>
 <p>Release notes: <a href="https://github.com/vibewarden/vibewarden/releases">github.com/vibewarden/vibewarden/releases</a></p>
 </li>
 <li>
 <p><strong>Back up your config</strong> (if you keep <code>vibewarden.yaml</code> outside version control):</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>cp<span class="w"> </span>vibewarden.yaml<span class="w"> </span>vibewarden.yaml.bak
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>cp<span class="w"> </span>vibewarden.yaml<span class="w"> </span>vibewarden.yaml.bak
 </span></code></pre></div>
 </li>
 <li>
@@ -2196,21 +2256,21 @@ at startup and logs a deprecation warning:</p>
 </li>
 <li>
 <p><strong>Validate the updated config:</strong></p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>./vibew<span class="w"> </span>validate
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>./vibew<span class="w"> </span>validate
 </span></code></pre></div>
 <p>Fix any reported errors before proceeding.</p>
 </li>
 <li>
 <p><strong>Restart the stack:</strong></p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>./vibew<span class="w"> </span>dev<span class="w">       </span><span class="c1"># development</span>
-</span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="c1"># or</span>
-</span><span id="__span-18-3"><a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>vibewarden<span class="w">   </span><span class="c1"># production</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>./vibew<span class="w"> </span>dev<span class="w">       </span><span class="c1"># development</span>
+</span><span id="__span-19-2"><a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="c1"># or</span>
+</span><span id="__span-19-3"><a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>vibewarden<span class="w">   </span><span class="c1"># production</span>
 </span></code></pre></div>
 </li>
 <li>
 <p><strong>Verify:</strong></p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>./vibew<span class="w"> </span>version
-</span><span id="__span-19-2"><a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>./vibew<span class="w"> </span>doctor
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>./vibew<span class="w"> </span>version
+</span><span id="__span-20-2"><a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a>./vibew<span class="w"> </span>doctor
 </span></code></pre></div>
 <p><code>vibew doctor</code> runs a full health check and surfaces any post-upgrade issues.</p>
 </li>
@@ -2218,7 +2278,7 @@ at startup and logs a deprecation warning:</p>
 <hr />
 <h2 id="rolling-back">Rolling back<a class="headerlink" href="#rolling-back" title="Permanent link">&para;</a></h2>
 <p>If an upgrade causes an unexpected issue, roll back by installing the previous version explicitly:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>vibew<span class="w"> </span>upgrade<span class="w"> </span>vX.Y.Z-previous
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-21-1"><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>vibew<span class="w"> </span>upgrade<span class="w"> </span>vX.Y.Z-previous
 </span></code></pre></div>
 <p>This installs the specified version immediately. No uninstall step is needed.</p>
 <div class="admonition tip">

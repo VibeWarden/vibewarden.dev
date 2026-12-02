@@ -694,6 +694,21 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Stopping the stack">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#generated-credentials-are-created-once-per-project" class="md-nav__link">
+    <span class="md-ellipsis">
+      Generated credentials are created once per project
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1704,6 +1719,21 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Stopping the stack">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#generated-credentials-are-created-once-per-project" class="md-nav__link">
+    <span class="md-ellipsis">
+      Generated credentials are created once per project
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2297,6 +2327,27 @@ store (or pass <code>--cacert vibewarden-ca.pem</code> to <code>curl</code>).</p
 <p>To also remove named volumes and destroy persisted state, pass <code>-v</code>:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>vibew<span class="w"> </span>down<span class="w"> </span>-v
 </span></code></pre></div>
+<p><code>-v</code> also deletes <code>.vibewarden/generated/.credentials</code> and
+<code>.vibewarden/generated/.env</code>, so the credentials and the volume they unlock are
+destroyed together and the next <code>vibew dev</code> starts from one consistent state.
+Every local Kratos identity and session is lost, and <code>vibew secret get</code> finds
+nothing until the next <code>vibew dev</code> or <code>vibew generate</code>.</p>
+<h3 id="generated-credentials-are-created-once-per-project">Generated credentials are created once per project<a class="headerlink" href="#generated-credentials-are-created-once-per-project" title="Permanent link">&para;</a></h3>
+<p><code>vibew dev</code> and <code>vibew generate</code> write <code>.vibewarden/generated/.credentials</code> on the
+first run and <strong>reuse</strong> it on every later run, filling in only values that are
+missing or empty. That is what keeps the <code>kratos-db</code> volume readable — Postgres
+only honours <code>POSTGRES_PASSWORD</code> when it initialises an empty volume, so a
+password that changed between runs would lock you out of your own local users.</p>
+<p>To replace all five values on purpose, rotate and drop the <code>kratos-db</code> volume in
+one run:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a>vibew<span class="w"> </span>dev<span class="w"> </span>--rebuild<span class="w"> </span>--volumes<span class="w"> </span>--rotate-credentials
+</span></code></pre></div>
+<p>This destroys local auth data (users, sessions), because the volume holding the
+previous password has to go for the new one to take effect. <code>vibew generate
+--rotate-credentials</code> rewrites the files without starting anything and tells you to
+run <code>vibew down -v --yes</code> before the next start. A bare <code>vibew dev
+--rotate-credentials</code> is refused on a Kratos project and names the command above —
+see <a href="../troubleshooting/#rotating-credentials-on-purpose">Rotating credentials on purpose</a>.</p>
 <hr />
 <h2 id="what-just-happened">What just happened<a class="headerlink" href="#what-just-happened" title="Permanent link">&para;</a></h2>
 <h3 id="the-stack">The stack<a class="headerlink" href="#the-stack" title="Permanent link">&para;</a></h3>
@@ -2332,48 +2383,48 @@ store (or pass <code>--cacert vibewarden-ca.pem</code> to <code>curl</code>).</p
 <code>vibewarden.yaml</code> to include your app in the Compose stack.</p>
 <h3 id="the-middleware-chain">The middleware chain<a class="headerlink" href="#the-middleware-chain" title="Permanent link">&para;</a></h3>
 <p>Every inbound request passes through this ordered chain before reaching your app:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a>Request
-</span><span id="__span-26-2"><a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a>   │
-</span><span id="__span-26-3"><a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a>   ▼
-</span><span id="__span-26-4"><a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a> IP filter (if enabled)
-</span><span id="__span-26-5"><a id="__codelineno-26-5" name="__codelineno-26-5" href="#__codelineno-26-5"></a>   │
-</span><span id="__span-26-6"><a id="__codelineno-26-6" name="__codelineno-26-6" href="#__codelineno-26-6"></a>   ▼
-</span><span id="__span-26-7"><a id="__codelineno-26-7" name="__codelineno-26-7" href="#__codelineno-26-7"></a> Rate limiter — per-IP token bucket
-</span><span id="__span-26-8"><a id="__codelineno-26-8" name="__codelineno-26-8" href="#__codelineno-26-8"></a>   │
-</span><span id="__span-26-9"><a id="__codelineno-26-9" name="__codelineno-26-9" href="#__codelineno-26-9"></a>   ▼
-</span><span id="__span-26-10"><a id="__codelineno-26-10" name="__codelineno-26-10" href="#__codelineno-26-10"></a> Body size limit
-</span><span id="__span-26-11"><a id="__codelineno-26-11" name="__codelineno-26-11" href="#__codelineno-26-11"></a>   │
-</span><span id="__span-26-12"><a id="__codelineno-26-12" name="__codelineno-26-12" href="#__codelineno-26-12"></a>   ▼
-</span><span id="__span-26-13"><a id="__codelineno-26-13" name="__codelineno-26-13" href="#__codelineno-26-13"></a> WAF — SQLi / XSS / path traversal detection (enabled by default in `detect` mode)
-</span><span id="__span-26-14"><a id="__codelineno-26-14" name="__codelineno-26-14" href="#__codelineno-26-14"></a>   │
-</span><span id="__span-26-15"><a id="__codelineno-26-15" name="__codelineno-26-15" href="#__codelineno-26-15"></a>   ▼
-</span><span id="__span-26-16"><a id="__codelineno-26-16" name="__codelineno-26-16" href="#__codelineno-26-16"></a> Authentication — JWT / Kratos / API key
-</span><span id="__span-26-17"><a id="__codelineno-26-17" name="__codelineno-26-17" href="#__codelineno-26-17"></a>   │
-</span><span id="__span-26-18"><a id="__codelineno-26-18" name="__codelineno-26-18" href="#__codelineno-26-18"></a>   ▼
-</span><span id="__span-26-19"><a id="__codelineno-26-19" name="__codelineno-26-19" href="#__codelineno-26-19"></a> Rate limiter — per-user token bucket
-</span><span id="__span-26-20"><a id="__codelineno-26-20" name="__codelineno-26-20" href="#__codelineno-26-20"></a>   │
-</span><span id="__span-26-21"><a id="__codelineno-26-21" name="__codelineno-26-21" href="#__codelineno-26-21"></a>   ▼
-</span><span id="__span-26-22"><a id="__codelineno-26-22" name="__codelineno-26-22" href="#__codelineno-26-22"></a> Secret injection into request headers
-</span><span id="__span-26-23"><a id="__codelineno-26-23" name="__codelineno-26-23" href="#__codelineno-26-23"></a>   │
-</span><span id="__span-26-24"><a id="__codelineno-26-24" name="__codelineno-26-24" href="#__codelineno-26-24"></a>   ▼
-</span><span id="__span-26-25"><a id="__codelineno-26-25" name="__codelineno-26-25" href="#__codelineno-26-25"></a> Upstream (your app)
-</span><span id="__span-26-26"><a id="__codelineno-26-26" name="__codelineno-26-26" href="#__codelineno-26-26"></a>   │
-</span><span id="__span-26-27"><a id="__codelineno-26-27" name="__codelineno-26-27" href="#__codelineno-26-27"></a>   ▼
-</span><span id="__span-26-28"><a id="__codelineno-26-28" name="__codelineno-26-28" href="#__codelineno-26-28"></a> Security headers added to response
-</span><span id="__span-26-29"><a id="__codelineno-26-29" name="__codelineno-26-29" href="#__codelineno-26-29"></a>   │
-</span><span id="__span-26-30"><a id="__codelineno-26-30" name="__codelineno-26-30" href="#__codelineno-26-30"></a>   ▼
-</span><span id="__span-26-31"><a id="__codelineno-26-31" name="__codelineno-26-31" href="#__codelineno-26-31"></a> Audit log event emitted
-</span><span id="__span-26-32"><a id="__codelineno-26-32" name="__codelineno-26-32" href="#__codelineno-26-32"></a>   │
-</span><span id="__span-26-33"><a id="__codelineno-26-33" name="__codelineno-26-33" href="#__codelineno-26-33"></a>   ▼
-</span><span id="__span-26-34"><a id="__codelineno-26-34" name="__codelineno-26-34" href="#__codelineno-26-34"></a>Response
+<div class="language-text highlight"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a>Request
+</span><span id="__span-27-2"><a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a>   │
+</span><span id="__span-27-3"><a id="__codelineno-27-3" name="__codelineno-27-3" href="#__codelineno-27-3"></a>   ▼
+</span><span id="__span-27-4"><a id="__codelineno-27-4" name="__codelineno-27-4" href="#__codelineno-27-4"></a> IP filter (if enabled)
+</span><span id="__span-27-5"><a id="__codelineno-27-5" name="__codelineno-27-5" href="#__codelineno-27-5"></a>   │
+</span><span id="__span-27-6"><a id="__codelineno-27-6" name="__codelineno-27-6" href="#__codelineno-27-6"></a>   ▼
+</span><span id="__span-27-7"><a id="__codelineno-27-7" name="__codelineno-27-7" href="#__codelineno-27-7"></a> Rate limiter — per-IP token bucket
+</span><span id="__span-27-8"><a id="__codelineno-27-8" name="__codelineno-27-8" href="#__codelineno-27-8"></a>   │
+</span><span id="__span-27-9"><a id="__codelineno-27-9" name="__codelineno-27-9" href="#__codelineno-27-9"></a>   ▼
+</span><span id="__span-27-10"><a id="__codelineno-27-10" name="__codelineno-27-10" href="#__codelineno-27-10"></a> Body size limit
+</span><span id="__span-27-11"><a id="__codelineno-27-11" name="__codelineno-27-11" href="#__codelineno-27-11"></a>   │
+</span><span id="__span-27-12"><a id="__codelineno-27-12" name="__codelineno-27-12" href="#__codelineno-27-12"></a>   ▼
+</span><span id="__span-27-13"><a id="__codelineno-27-13" name="__codelineno-27-13" href="#__codelineno-27-13"></a> WAF — SQLi / XSS / path traversal detection (enabled by default in `detect` mode)
+</span><span id="__span-27-14"><a id="__codelineno-27-14" name="__codelineno-27-14" href="#__codelineno-27-14"></a>   │
+</span><span id="__span-27-15"><a id="__codelineno-27-15" name="__codelineno-27-15" href="#__codelineno-27-15"></a>   ▼
+</span><span id="__span-27-16"><a id="__codelineno-27-16" name="__codelineno-27-16" href="#__codelineno-27-16"></a> Authentication — JWT / Kratos / API key
+</span><span id="__span-27-17"><a id="__codelineno-27-17" name="__codelineno-27-17" href="#__codelineno-27-17"></a>   │
+</span><span id="__span-27-18"><a id="__codelineno-27-18" name="__codelineno-27-18" href="#__codelineno-27-18"></a>   ▼
+</span><span id="__span-27-19"><a id="__codelineno-27-19" name="__codelineno-27-19" href="#__codelineno-27-19"></a> Rate limiter — per-user token bucket
+</span><span id="__span-27-20"><a id="__codelineno-27-20" name="__codelineno-27-20" href="#__codelineno-27-20"></a>   │
+</span><span id="__span-27-21"><a id="__codelineno-27-21" name="__codelineno-27-21" href="#__codelineno-27-21"></a>   ▼
+</span><span id="__span-27-22"><a id="__codelineno-27-22" name="__codelineno-27-22" href="#__codelineno-27-22"></a> Secret injection into request headers
+</span><span id="__span-27-23"><a id="__codelineno-27-23" name="__codelineno-27-23" href="#__codelineno-27-23"></a>   │
+</span><span id="__span-27-24"><a id="__codelineno-27-24" name="__codelineno-27-24" href="#__codelineno-27-24"></a>   ▼
+</span><span id="__span-27-25"><a id="__codelineno-27-25" name="__codelineno-27-25" href="#__codelineno-27-25"></a> Upstream (your app)
+</span><span id="__span-27-26"><a id="__codelineno-27-26" name="__codelineno-27-26" href="#__codelineno-27-26"></a>   │
+</span><span id="__span-27-27"><a id="__codelineno-27-27" name="__codelineno-27-27" href="#__codelineno-27-27"></a>   ▼
+</span><span id="__span-27-28"><a id="__codelineno-27-28" name="__codelineno-27-28" href="#__codelineno-27-28"></a> Security headers added to response
+</span><span id="__span-27-29"><a id="__codelineno-27-29" name="__codelineno-27-29" href="#__codelineno-27-29"></a>   │
+</span><span id="__span-27-30"><a id="__codelineno-27-30" name="__codelineno-27-30" href="#__codelineno-27-30"></a>   ▼
+</span><span id="__span-27-31"><a id="__codelineno-27-31" name="__codelineno-27-31" href="#__codelineno-27-31"></a> Audit log event emitted
+</span><span id="__span-27-32"><a id="__codelineno-27-32" name="__codelineno-27-32" href="#__codelineno-27-32"></a>   │
+</span><span id="__span-27-33"><a id="__codelineno-27-33" name="__codelineno-27-33" href="#__codelineno-27-33"></a>   ▼
+</span><span id="__span-27-34"><a id="__codelineno-27-34" name="__codelineno-27-34" href="#__codelineno-27-34"></a>Response
 </span></code></pre></div>
 <h3 id="generated-files">Generated files<a class="headerlink" href="#generated-files" title="Permanent link">&para;</a></h3>
 <p>Runtime files land under <code>.vibewarden/generated/</code> (add this to <code>.gitignore</code>):</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a>.vibewarden/generated/
-</span><span id="__span-27-2"><a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a>  docker-compose.yml           # Full stack
-</span><span id="__span-27-3"><a id="__codelineno-27-3" name="__codelineno-27-3" href="#__codelineno-27-3"></a>  kratos/kratos.yml            # Ory Kratos config
-</span><span id="__span-27-4"><a id="__codelineno-27-4" name="__codelineno-27-4" href="#__codelineno-27-4"></a>  kratos/identity.schema.json  # Identity schema
-</span><span id="__span-27-5"><a id="__codelineno-27-5" name="__codelineno-27-5" href="#__codelineno-27-5"></a>  observability/               # Grafana/Prometheus/Loki (always generated; activate with vibew obs up)
+<div class="language-text highlight"><pre><span></span><code><span id="__span-28-1"><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a>.vibewarden/generated/
+</span><span id="__span-28-2"><a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a>  docker-compose.yml           # Full stack
+</span><span id="__span-28-3"><a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a>  kratos/kratos.yml            # Ory Kratos config
+</span><span id="__span-28-4"><a id="__codelineno-28-4" name="__codelineno-28-4" href="#__codelineno-28-4"></a>  kratos/identity.schema.json  # Identity schema
+</span><span id="__span-28-5"><a id="__codelineno-28-5" name="__codelineno-28-5" href="#__codelineno-28-5"></a>  observability/               # Grafana/Prometheus/Loki (always generated; activate with vibew obs up)
 </span></code></pre></div>
 <p>Do not edit generated files. Re-run <code>vibew generate</code> after changing
 <code>vibewarden.yaml</code>.</p>
@@ -2381,23 +2432,23 @@ store (or pass <code>--cacert vibewarden-ca.pem</code> to <code>curl</code>).</p
 <h2 id="next-steps">Next steps<a class="headerlink" href="#next-steps" title="Permanent link">&para;</a></h2>
 <h3 id="enable-authentication">Enable authentication<a class="headerlink" href="#enable-authentication" title="Permanent link">&para;</a></h3>
 <p>The default JWT mode works with any OIDC provider. Edit <code>vibewarden.yaml</code>:</p>
-<div class="language-yaml highlight"><pre><span></span><code><span id="__span-28-1"><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="nt">auth</span><span class="p">:</span>
-</span><span id="__span-28-2"><a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a><span class="w">  </span><span class="nt">mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">jwt</span>
-</span><span id="__span-28-3"><a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a><span class="w">  </span><span class="nt">jwt</span><span class="p">:</span>
-</span><span id="__span-28-4"><a id="__codelineno-28-4" name="__codelineno-28-4" href="#__codelineno-28-4"></a><span class="w">    </span><span class="nt">jwks_url</span><span class="p">:</span><span class="w"> </span><span class="s">"https://your-provider/.well-known/jwks.json"</span>
-</span><span id="__span-28-5"><a id="__codelineno-28-5" name="__codelineno-28-5" href="#__codelineno-28-5"></a><span class="w">    </span><span class="nt">issuer</span><span class="p">:</span><span class="w">   </span><span class="s">"https://your-provider/"</span>
-</span><span id="__span-28-6"><a id="__codelineno-28-6" name="__codelineno-28-6" href="#__codelineno-28-6"></a><span class="w">    </span><span class="nt">audience</span><span class="p">:</span><span class="w"> </span><span class="s">"your-api-identifier"</span>
-</span><span id="__span-28-7"><a id="__codelineno-28-7" name="__codelineno-28-7" href="#__codelineno-28-7"></a><span class="w">  </span><span class="nt">public_paths</span><span class="p">:</span>
-</span><span id="__span-28-8"><a id="__codelineno-28-8" name="__codelineno-28-8" href="#__codelineno-28-8"></a><span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/static/*</span>
-</span><span id="__span-28-9"><a id="__codelineno-28-9" name="__codelineno-28-9" href="#__codelineno-28-9"></a><span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/health</span>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-29-1"><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a><span class="nt">auth</span><span class="p">:</span>
+</span><span id="__span-29-2"><a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a><span class="w">  </span><span class="nt">mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">jwt</span>
+</span><span id="__span-29-3"><a id="__codelineno-29-3" name="__codelineno-29-3" href="#__codelineno-29-3"></a><span class="w">  </span><span class="nt">jwt</span><span class="p">:</span>
+</span><span id="__span-29-4"><a id="__codelineno-29-4" name="__codelineno-29-4" href="#__codelineno-29-4"></a><span class="w">    </span><span class="nt">jwks_url</span><span class="p">:</span><span class="w"> </span><span class="s">"https://your-provider/.well-known/jwks.json"</span>
+</span><span id="__span-29-5"><a id="__codelineno-29-5" name="__codelineno-29-5" href="#__codelineno-29-5"></a><span class="w">    </span><span class="nt">issuer</span><span class="p">:</span><span class="w">   </span><span class="s">"https://your-provider/"</span>
+</span><span id="__span-29-6"><a id="__codelineno-29-6" name="__codelineno-29-6" href="#__codelineno-29-6"></a><span class="w">    </span><span class="nt">audience</span><span class="p">:</span><span class="w"> </span><span class="s">"your-api-identifier"</span>
+</span><span id="__span-29-7"><a id="__codelineno-29-7" name="__codelineno-29-7" href="#__codelineno-29-7"></a><span class="w">  </span><span class="nt">public_paths</span><span class="p">:</span>
+</span><span id="__span-29-8"><a id="__codelineno-29-8" name="__codelineno-29-8" href="#__codelineno-29-8"></a><span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/static/*</span>
+</span><span id="__span-29-9"><a id="__codelineno-29-9" name="__codelineno-29-9" href="#__codelineno-29-9"></a><span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/health</span>
 </span></code></pre></div>
 <p>See the <a href="../identity-providers/">Identity Providers guide</a> for step-by-step
 examples with Auth0, Keycloak, Firebase, Cognito, Okta, Supabase, and Kratos.</p>
 <h3 id="add-observability">Add observability<a class="headerlink" href="#add-observability" title="Permanent link">&para;</a></h3>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-29-1"><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a>./vibew<span class="w"> </span>add<span class="w"> </span>metrics
-</span><span id="__span-29-2"><a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a>./vibew<span class="w"> </span>build
-</span><span id="__span-29-3"><a id="__codelineno-29-3" name="__codelineno-29-3" href="#__codelineno-29-3"></a>./vibew<span class="w"> </span>dev
-</span><span id="__span-29-4"><a id="__codelineno-29-4" name="__codelineno-29-4" href="#__codelineno-29-4"></a>./vibew<span class="w"> </span>obs<span class="w"> </span>up
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-30-1"><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a>./vibew<span class="w"> </span>add<span class="w"> </span>metrics
+</span><span id="__span-30-2"><a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a>./vibew<span class="w"> </span>build
+</span><span id="__span-30-3"><a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a>./vibew<span class="w"> </span>dev
+</span><span id="__span-30-4"><a id="__codelineno-30-4" name="__codelineno-30-4" href="#__codelineno-30-4"></a>./vibew<span class="w"> </span>obs<span class="w"> </span>up
 </span></code></pre></div>
 <p>Open Grafana at <code>http://localhost:3001</code> to see request rate, latency percentiles,
 rate limit hits, and auth decisions in real time.</p>
@@ -2405,14 +2456,14 @@ rate limit hits, and auth decisions in real time.</p>
 <p class="admonition-title">Generate a dev JWT</p>
 <p>Use <code>vibew token</code> to mint a signed JWT for local testing without an external
 OIDC provider:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-30-1"><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a>curl<span class="w"> </span>https://localhost:8443/api/me<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-30-2"><a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a><span class="w">  </span>--cacert<span class="w"> </span>vibewarden-ca.pem<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-30-3"><a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">"Authorization: Bearer </span><span class="k">$(</span>./vibew<span class="w"> </span>token<span class="w"> </span>--json<span class="k">)</span><span class="s2">"</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-31-1"><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a>curl<span class="w"> </span>https://localhost:8443/api/me<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-31-2"><a id="__codelineno-31-2" name="__codelineno-31-2" href="#__codelineno-31-2"></a><span class="w">  </span>--cacert<span class="w"> </span>vibewarden-ca.pem<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-31-3"><a id="__codelineno-31-3" name="__codelineno-31-3" href="#__codelineno-31-3"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">"Authorization: Bearer </span><span class="k">$(</span>./vibew<span class="w"> </span>token<span class="w"> </span>--json<span class="k">)</span><span class="s2">"</span>
 </span></code></pre></div>
 </div>
 <p>See the <a href="../observability/">Observability guide</a> for details.</p>
 <h3 id="enable-tls-for-production">Enable TLS for production<a class="headerlink" href="#enable-tls-for-production" title="Permanent link">&para;</a></h3>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-31-1"><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a>./vibew<span class="w"> </span>add<span class="w"> </span>tls<span class="w"> </span>--domain<span class="w"> </span>app.yourcompany.com<span class="w"> </span>--email<span class="w"> </span>ops@yourcompany.com
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-32-1"><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a>./vibew<span class="w"> </span>add<span class="w"> </span>tls<span class="w"> </span>--domain<span class="w"> </span>app.yourcompany.com<span class="w"> </span>--email<span class="w"> </span>ops@yourcompany.com
 </span></code></pre></div>
 <p>This sets <code>tls.provider: letsencrypt</code> and <code>tls.domain</code> in <code>vibewarden.yaml</code> and
 writes the following fields to <code>vibewarden.production.yaml</code>:</p>
@@ -2456,11 +2507,11 @@ writes the following fields to <code>vibewarden.production.yaml</code>:</p>
 before running <code>vibew bundle</code>. Without it, <code>vibew bundle</code> prints SSH commands with
 <code>&lt;your-ssh-user&gt;@&lt;your-ssh-host&gt;</code> bracketed placeholders — copy-pasting them
 verbatim fails:</p>
-<div class="language-yaml highlight"><pre><span></span><code><span id="__span-32-1"><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a><span class="c1"># vibewarden.production.yaml  (edit after vibew add tls)</span>
-</span><span id="__span-32-2"><a id="__codelineno-32-2" name="__codelineno-32-2" href="#__codelineno-32-2"></a><span class="nt">deploy</span><span class="p">:</span>
-</span><span id="__span-32-3"><a id="__codelineno-32-3" name="__codelineno-32-3" href="#__codelineno-32-3"></a><span class="w">  </span><span class="c1"># Replace placeholders with your real SSH target before vibew bundle.</span>
-</span><span id="__span-32-4"><a id="__codelineno-32-4" name="__codelineno-32-4" href="#__codelineno-32-4"></a><span class="w">  </span><span class="nt">target_platform</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">linux/amd64</span>
-</span><span id="__span-32-5"><a id="__codelineno-32-5" name="__codelineno-32-5" href="#__codelineno-32-5"></a><span class="w">  </span><span class="nt">host</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;your-ssh-user&gt;@&lt;your-server-ip&gt;</span>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-33-1"><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a><span class="c1"># vibewarden.production.yaml  (edit after vibew add tls)</span>
+</span><span id="__span-33-2"><a id="__codelineno-33-2" name="__codelineno-33-2" href="#__codelineno-33-2"></a><span class="nt">deploy</span><span class="p">:</span>
+</span><span id="__span-33-3"><a id="__codelineno-33-3" name="__codelineno-33-3" href="#__codelineno-33-3"></a><span class="w">  </span><span class="c1"># Replace placeholders with your real SSH target before vibew bundle.</span>
+</span><span id="__span-33-4"><a id="__codelineno-33-4" name="__codelineno-33-4" href="#__codelineno-33-4"></a><span class="w">  </span><span class="nt">target_platform</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">linux/amd64</span>
+</span><span id="__span-33-5"><a id="__codelineno-33-5" name="__codelineno-33-5" href="#__codelineno-33-5"></a><span class="w">  </span><span class="nt">host</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;your-ssh-user&gt;@&lt;your-server-ip&gt;</span>
 </span></code></pre></div>
 <p>When <code>deploy.host</code> is set, <code>vibew bundle</code> substitutes it into all three SSH
 command lines, producing output that is ready to run without any edits.</p>
@@ -2468,7 +2519,7 @@ command lines, producing output that is ready to run without any edits.</p>
 production checklist.</p>
 <h3 id="pre-deploy-validation">Pre-deploy validation<a class="headerlink" href="#pre-deploy-validation" title="Permanent link">&para;</a></h3>
 <p>Before bundling, run the preflight check against your production environment:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-33-1"><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a>./vibew<span class="w"> </span>doctor<span class="w"> </span>--preflight<span class="w"> </span>production
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-34-1"><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a>./vibew<span class="w"> </span>doctor<span class="w"> </span>--preflight<span class="w"> </span>production
 </span></code></pre></div>
 <p>This reads <code>vibewarden.production.yaml</code>, merges it with <code>vibewarden.yaml</code>, and
 runs the standard static checks plus five additional pre-deploy checks:</p>
@@ -2487,7 +2538,7 @@ missing, doctor exits 1 immediately without running any checks.</p>
 <p>Run <code>vibew doctor --preflight production</code> before <code>vibew bundle</code> to surface DNS,
 port, architecture, and TLS-email issues before a multi-minute build attempt.</p>
 <p>Then produce the deployment bundle:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-34-1"><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a>./vibew<span class="w"> </span>bundle
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-35-1"><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a>./vibew<span class="w"> </span>bundle
 </span></code></pre></div>
 <p>The bundle is written to <code>.vibewarden/bundle/</code>. When <code>deploy.host</code> is set in
 <code>vibewarden.production.yaml</code>, the "Next: deploy" block printed to stdout contains the
@@ -2497,39 +2548,39 @@ unset (the default at this point in setup), the block prints bracketed placehold
 before running.</p>
 <p>For one-off deploys or CI pipelines where you want to supply the SSH target without
 setting <code>deploy.host</code> in config, use <code>--print-deploy</code>:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-35-1"><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a>./vibew<span class="w"> </span>bundle<span class="w"> </span>--print-deploy<span class="w"> </span>--host<span class="w"> </span>&lt;your-ssh-host&gt;<span class="w"> </span>--user<span class="w"> </span>&lt;your-ssh-user&gt;<span class="w"> </span>--path<span class="w"> </span>/opt/myapp
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-36-1"><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a>./vibew<span class="w"> </span>bundle<span class="w"> </span>--print-deploy<span class="w"> </span>--host<span class="w"> </span>&lt;your-ssh-host&gt;<span class="w"> </span>--user<span class="w"> </span>&lt;your-ssh-user&gt;<span class="w"> </span>--path<span class="w"> </span>/opt/myapp
 </span></code></pre></div>
 <p>All three sub-flags (<code>--host</code>, <code>--user</code>, <code>--path</code>) are required when <code>--print-deploy</code>
 is set. This overrides <code>deploy.host</code> from <code>vibewarden.production.yaml</code> for the printed
 block only — the bundle README and all bundle files are unaffected.</p>
 <p>See <a href="../troubleshooting/#pre-deploy-preflight">Pre-deploy preflight</a> for the full preflight check reference.</p>
 <h3 id="validate-your-config">Validate your config<a class="headerlink" href="#validate-your-config" title="Permanent link">&para;</a></h3>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-36-1"><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a>./vibew<span class="w"> </span>validate
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-37-1"><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a>./vibew<span class="w"> </span>validate
 </span></code></pre></div>
 <p>Reports all validation errors in <code>vibewarden.yaml</code> before you start the stack.</p>
 <hr />
 <h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
 <h3 id="port-already-in-use">Port already in use<a class="headerlink" href="#port-already-in-use" title="Permanent link">&para;</a></h3>
 <p>VibeWarden defaults to port <code>8443</code>. Change it in <code>vibewarden.yaml</code>:</p>
-<div class="language-yaml highlight"><pre><span></span><code><span id="__span-37-1"><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a><span class="nt">server</span><span class="p">:</span>
-</span><span id="__span-37-2"><a id="__codelineno-37-2" name="__codelineno-37-2" href="#__codelineno-37-2"></a><span class="w">  </span><span class="nt">port</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">9443</span>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-38-1"><a id="__codelineno-38-1" name="__codelineno-38-1" href="#__codelineno-38-1"></a><span class="nt">server</span><span class="p">:</span>
+</span><span id="__span-38-2"><a id="__codelineno-38-2" name="__codelineno-38-2" href="#__codelineno-38-2"></a><span class="w">  </span><span class="nt">port</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">9443</span>
 </span></code></pre></div>
 <h3 id="app-not-reachable">App not reachable<a class="headerlink" href="#app-not-reachable" title="Permanent link">&para;</a></h3>
 <p>If your app does not run inside Docker, verify it is listening on <code>0.0.0.0</code>
 (not <code>127.0.0.1</code>), or override the upstream host:</p>
-<div class="language-yaml highlight"><pre><span></span><code><span id="__span-38-1"><a id="__codelineno-38-1" name="__codelineno-38-1" href="#__codelineno-38-1"></a><span class="nt">upstream</span><span class="p">:</span>
-</span><span id="__span-38-2"><a id="__codelineno-38-2" name="__codelineno-38-2" href="#__codelineno-38-2"></a><span class="w">  </span><span class="nt">host</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">host.docker.internal</span>
-</span><span id="__span-38-3"><a id="__codelineno-38-3" name="__codelineno-38-3" href="#__codelineno-38-3"></a><span class="w">  </span><span class="nt">port</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">3000</span>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-39-1"><a id="__codelineno-39-1" name="__codelineno-39-1" href="#__codelineno-39-1"></a><span class="nt">upstream</span><span class="p">:</span>
+</span><span id="__span-39-2"><a id="__codelineno-39-2" name="__codelineno-39-2" href="#__codelineno-39-2"></a><span class="w">  </span><span class="nt">host</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">host.docker.internal</span>
+</span><span id="__span-39-3"><a id="__codelineno-39-3" name="__codelineno-39-3" href="#__codelineno-39-3"></a><span class="w">  </span><span class="nt">port</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">3000</span>
 </span></code></pre></div>
 <h3 id="containers-not-starting">Containers not starting<a class="headerlink" href="#containers-not-starting" title="Permanent link">&para;</a></h3>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-39-1"><a id="__codelineno-39-1" name="__codelineno-39-1" href="#__codelineno-39-1"></a><span class="c1"># Check container health</span>
-</span><span id="__span-39-2"><a id="__codelineno-39-2" name="__codelineno-39-2" href="#__codelineno-39-2"></a>./vibew<span class="w"> </span>status
-</span><span id="__span-39-3"><a id="__codelineno-39-3" name="__codelineno-39-3" href="#__codelineno-39-3"></a>
-</span><span id="__span-39-4"><a id="__codelineno-39-4" name="__codelineno-39-4" href="#__codelineno-39-4"></a><span class="c1"># Show detailed logs for all containers</span>
-</span><span id="__span-39-5"><a id="__codelineno-39-5" name="__codelineno-39-5" href="#__codelineno-39-5"></a>./vibew<span class="w"> </span>logs
-</span><span id="__span-39-6"><a id="__codelineno-39-6" name="__codelineno-39-6" href="#__codelineno-39-6"></a>
-</span><span id="__span-39-7"><a id="__codelineno-39-7" name="__codelineno-39-7" href="#__codelineno-39-7"></a><span class="c1"># Diagnose common issues automatically</span>
-</span><span id="__span-39-8"><a id="__codelineno-39-8" name="__codelineno-39-8" href="#__codelineno-39-8"></a>./vibew<span class="w"> </span>doctor
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-40-1"><a id="__codelineno-40-1" name="__codelineno-40-1" href="#__codelineno-40-1"></a><span class="c1"># Check container health</span>
+</span><span id="__span-40-2"><a id="__codelineno-40-2" name="__codelineno-40-2" href="#__codelineno-40-2"></a>./vibew<span class="w"> </span>status
+</span><span id="__span-40-3"><a id="__codelineno-40-3" name="__codelineno-40-3" href="#__codelineno-40-3"></a>
+</span><span id="__span-40-4"><a id="__codelineno-40-4" name="__codelineno-40-4" href="#__codelineno-40-4"></a><span class="c1"># Show detailed logs for all containers</span>
+</span><span id="__span-40-5"><a id="__codelineno-40-5" name="__codelineno-40-5" href="#__codelineno-40-5"></a>./vibew<span class="w"> </span>logs
+</span><span id="__span-40-6"><a id="__codelineno-40-6" name="__codelineno-40-6" href="#__codelineno-40-6"></a>
+</span><span id="__span-40-7"><a id="__codelineno-40-7" name="__codelineno-40-7" href="#__codelineno-40-7"></a><span class="c1"># Diagnose common issues automatically</span>
+</span><span id="__span-40-8"><a id="__codelineno-40-8" name="__codelineno-40-8" href="#__codelineno-40-8"></a>./vibew<span class="w"> </span>doctor
 </span></code></pre></div>
 
 
