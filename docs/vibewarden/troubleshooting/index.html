@@ -1308,6 +1308,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#binary-or-file-upload-returns-403-waf_blocked" class="md-nav__link">
+    <span class="md-ellipsis">
+      Binary or file upload returns 403 waf_blocked
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#unknown-configuration-keys" class="md-nav__link">
     <span class="md-ellipsis">
       Unknown configuration key(s)
@@ -1888,6 +1897,15 @@
   <a href="#config-file-not-found-or-invalid" class="md-nav__link">
     <span class="md-ellipsis">
       Config file not found or invalid
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#binary-or-file-upload-returns-403-waf_blocked" class="md-nav__link">
+    <span class="md-ellipsis">
+      Binary or file upload returns 403 waf_blocked
     </span>
   </a>
   
@@ -2619,10 +2637,66 @@ not exist or you are running the command from the wrong directory.</p>
 <p>Common mistakes: tabs instead of spaces, missing quotes around values that contain
 colons, or misaligned indentation.</p>
 <hr />
+<h3 id="binary-or-file-upload-returns-403-waf_blocked">Binary or file upload returns 403 <code>waf_blocked</code><a class="headerlink" href="#binary-or-file-upload-returns-403-waf_blocked" title="Permanent link">&para;</a></h3>
+<p><strong>Symptom</strong></p>
+<p>Uploading a zip, image or any other binary body is rejected with <code>403</code>, and the
+sidecar log names a rule that should not apply to binary data:</p>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-28-1"><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="p">{</span><span class="nt">"time"</span><span class="p">:</span><span class="s2">"2026-12-02T10:41:18.902Z"</span><span class="p">,</span><span class="nt">"level"</span><span class="p">:</span><span class="s2">"WARN"</span><span class="p">,</span><span class="nt">"msg"</span><span class="p">:</span><span class="s2">"waf: request blocked"</span><span class="p">,</span><span class="nt">"rule"</span><span class="p">:</span><span class="s2">"cmdi-backtick"</span><span class="p">,</span><span class="nt">"category"</span><span class="p">:</span><span class="s2">"cmd_injection"</span><span class="p">,</span><span class="nt">"severity"</span><span class="p">:</span><span class="s2">"high"</span><span class="p">,</span><span class="nt">"location"</span><span class="p">:</span><span class="s2">"body"</span><span class="p">,</span><span class="nt">"location_key"</span><span class="p">:</span><span class="s2">"body"</span><span class="p">,</span><span class="nt">"path"</span><span class="p">:</span><span class="s2">"/api/upload"</span><span class="p">,</span><span class="nt">"method"</span><span class="p">:</span><span class="s2">"POST"</span><span class="p">}</span>
+</span></code></pre></div>
+<p><strong>Cause</strong></p>
+<p>The WAF scans the first 8 KB of every request body against every enabled rule
+category, regardless of <code>Content-Type</code>. Raw binary bytes routinely contain
+sequences that match the command-injection patterns (a pair of backticks is
+enough), so <code>waf.mode: block</code> rejects legitimate uploads. This is a false
+positive, not an attack.</p>
+<p><strong>Fix</strong></p>
+<p>Opt in to <code>waf.body_scan</code>, which skips <strong>body</strong> inspection for the media types
+or paths you name. Query parameters and the <code>Cookie</code>, <code>Referer</code> and
+<code>User-Agent</code> headers are still scanned, so the rest of the request keeps full
+WAF coverage.</p>
+<p>For a raw binary <code>POST</code> body, exempt the media type:</p>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-29-1"><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a><span class="nt">waf</span><span class="p">:</span>
+</span><span id="__span-29-2"><a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a><span class="w">  </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</span><span id="__span-29-3"><a id="__codelineno-29-3" name="__codelineno-29-3" href="#__codelineno-29-3"></a><span class="w">  </span><span class="nt">mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">block</span>
+</span><span id="__span-29-4"><a id="__codelineno-29-4" name="__codelineno-29-4" href="#__codelineno-29-4"></a><span class="w">  </span><span class="nt">body_scan</span><span class="p">:</span>
+</span><span id="__span-29-5"><a id="__codelineno-29-5" name="__codelineno-29-5" href="#__codelineno-29-5"></a><span class="w">    </span><span class="nt">skip_media_types</span><span class="p">:</span>
+</span><span id="__span-29-6"><a id="__codelineno-29-6" name="__codelineno-29-6" href="#__codelineno-29-6"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">application/zip</span>
+</span><span id="__span-29-7"><a id="__codelineno-29-7" name="__codelineno-29-7" href="#__codelineno-29-7"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">application/octet-stream</span>
+</span></code></pre></div>
+<p>For a <code>multipart/form-data</code> upload endpoint, exempt the path and omit
+<code>media_types</code> — the WAF does not inspect individual multipart parts, so the
+exclusion is per path, not per part:</p>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-30-1"><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a><span class="nt">waf</span><span class="p">:</span>
+</span><span id="__span-30-2"><a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a><span class="w">  </span><span class="nt">body_scan</span><span class="p">:</span>
+</span><span id="__span-30-3"><a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a><span class="w">    </span><span class="nt">skip_paths</span><span class="p">:</span>
+</span><span id="__span-30-4"><a id="__codelineno-30-4" name="__codelineno-30-4" href="#__codelineno-30-4"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">path</span><span class="p">:</span><span class="w"> </span><span class="s">"/api/upload"</span>
+</span></code></pre></div>
+<p>Then re-validate and restart:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-31-1"><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a>vibew<span class="w"> </span>validate
+</span><span id="__span-31-2"><a id="__codelineno-31-2" name="__codelineno-31-2" href="#__codelineno-31-2"></a>vibew<span class="w"> </span>bundle
+</span></code></pre></div>
+<p>Notes:</p>
+<ul>
+<li>These lists are empty by default. Nothing changes until you add entries, so an
+  upgrade never silently narrows your coverage.</li>
+<li>The <code>path</code> field is a <a href="https://pkg.go.dev/path#Match"><code>path.Match</code></a> glob and a
+  <code>*</code> does not cross a <code>/</code>: <code>/api/upload/*</code> matches <code>/api/upload/avatar</code> but not
+  <code>/api/upload/a/b</code>.</li>
+<li><code>*</code> and <code>*/*</code> are rejected by <code>vibew validate</code>. If you really want to turn
+  scanning off for a route, use <code>waf.exempt_paths</code> (a whole-request bypass) or
+  <code>waf.enabled: false</code>.</li>
+<li>Exempting a text-bearing media type (<code>application/json</code>,
+  <code>application/x-www-form-urlencoded</code>, <code>multipart/form-data</code>, any <code>text/…</code>) logs
+  a warning at startup. It is a legitimate choice for an upload endpoint, but it
+  is worth being deliberate about.</li>
+<li><code>waf.body_scan</code> is not a substitute for scanning the upload itself. Validate
+  and, where appropriate, virus-scan uploaded files in your application.</li>
+</ul>
+<hr />
 <h3 id="unknown-configuration-keys">Unknown configuration key(s)<a class="headerlink" href="#unknown-configuration-keys" title="Permanent link">&para;</a></h3>
 <p><strong>Symptom</strong></p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-28-1"><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a>Configuration invalid: config vibewarden.yaml: unknown key(s): tls.dmain
-</span><span id="__span-28-2"><a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a>Error: loading config: ...
+<div class="language-text highlight"><pre><span></span><code><span id="__span-32-1"><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a>Configuration invalid: config vibewarden.yaml: unknown key(s): tls.dmain
+</span><span id="__span-32-2"><a id="__codelineno-32-2" name="__codelineno-32-2" href="#__codelineno-32-2"></a>Error: loading config: ...
 </span></code></pre></div>
 <p><strong>Cause</strong></p>
 <p><code>vibew validate</code> and <code>vibew bundle</code> run the strict loader (ADR-082): every key in
@@ -2632,10 +2706,10 @@ in the schema. A typo, a removed key, or a rename — such as <code>docker_compo
 <p>The running sidecar is more forgiving: it loads unknown keys leniently for
 forward-compat (ADR-065) but logs a warning at boot naming them, because an
 ignored key means the setting has no effect. With the default <code>log.format: json</code>:</p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-29-1"><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a><span class="p">{</span><span class="nt">"time"</span><span class="p">:</span><span class="s2">"2026-01-14T09:12:04.118Z"</span><span class="p">,</span><span class="nt">"level"</span><span class="p">:</span><span class="s2">"WARN"</span><span class="p">,</span><span class="nt">"msg"</span><span class="p">:</span><span class="s2">"unknown config key(s) ignored — check for typos, these settings have no effect"</span><span class="p">,</span><span class="nt">"file"</span><span class="p">:</span><span class="s2">"/app/vibewarden.yaml"</span><span class="p">,</span><span class="nt">"keys"</span><span class="p">:[</span><span class="s2">"body_size.max_bytes"</span><span class="p">]}</span>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-33-1"><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a><span class="p">{</span><span class="nt">"time"</span><span class="p">:</span><span class="s2">"2026-01-14T09:12:04.118Z"</span><span class="p">,</span><span class="nt">"level"</span><span class="p">:</span><span class="s2">"WARN"</span><span class="p">,</span><span class="nt">"msg"</span><span class="p">:</span><span class="s2">"unknown config key(s) ignored — check for typos, these settings have no effect"</span><span class="p">,</span><span class="nt">"file"</span><span class="p">:</span><span class="s2">"/app/vibewarden.yaml"</span><span class="p">,</span><span class="nt">"keys"</span><span class="p">:[</span><span class="s2">"body_size.max_bytes"</span><span class="p">]}</span>
 </span></code></pre></div>
 <p>The same event under <code>log.format: text</code>:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-30-1"><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a>level=WARN msg="unknown config key(s) ignored — check for typos, these settings have no effect" file=/app/vibewarden.yaml keys="[body_size.max_bytes]"
+<div class="language-text highlight"><pre><span></span><code><span id="__span-34-1"><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a>level=WARN msg="unknown config key(s) ignored — check for typos, these settings have no effect" file=/app/vibewarden.yaml keys="[body_size.max_bytes]"
 </span></code></pre></div>
 <p>Treat that warning as a real finding — <code>body_size.max_bytes</code> is not a key, so the
 body size limit above is still at its default.</p>
@@ -2651,39 +2725,39 @@ validate/bundle time, while serve reports the same keys as a boot warning.</p>
 <hr />
 <h3 id="generated-files-missing">Generated files missing<a class="headerlink" href="#generated-files-missing" title="Permanent link">&para;</a></h3>
 <p><strong>Symptom</strong></p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-31-1"><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a>[WARN]  Generated files  .vibewarden/generated/docker-compose.yml not found — run 'vibew generate' first
+<div class="language-text highlight"><pre><span></span><code><span id="__span-35-1"><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a>[WARN]  Generated files  .vibewarden/generated/docker-compose.yml not found — run 'vibew generate' first
 </span></code></pre></div>
 <p><strong>Cause</strong></p>
 <p>The <code>vibew generate</code> step has not been run, the <code>.vibewarden/</code> directory was deleted, or
 the project was cloned without the generated directory (it is gitignored by default).</p>
 <p><strong>Fix</strong></p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-32-1"><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a>vibew<span class="w"> </span>generate
-</span><span id="__span-32-2"><a id="__codelineno-32-2" name="__codelineno-32-2" href="#__codelineno-32-2"></a><span class="c1"># then start the stack</span>
-</span><span id="__span-32-3"><a id="__codelineno-32-3" name="__codelineno-32-3" href="#__codelineno-32-3"></a>vibew<span class="w"> </span>dev
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-36-1"><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a>vibew<span class="w"> </span>generate
+</span><span id="__span-36-2"><a id="__codelineno-36-2" name="__codelineno-36-2" href="#__codelineno-36-2"></a><span class="c1"># then start the stack</span>
+</span><span id="__span-36-3"><a id="__codelineno-36-3" name="__codelineno-36-3" href="#__codelineno-36-3"></a>vibew<span class="w"> </span>dev
 </span></code></pre></div>
 <hr />
 <h3 id="macos-system-curl-fails-handshake-on-dev-cert">macOS: system curl fails handshake on dev cert<a class="headerlink" href="#macos-system-curl-fails-handshake-on-dev-cert" title="Permanent link">&para;</a></h3>
 <p><strong>Symptom</strong></p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-33-1"><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a>LibreSSL/3.3.6: error:06FFF064:digital envelope routines:CONF_modules_load:bad decrypt
+<div class="language-text highlight"><pre><span></span><code><span id="__span-37-1"><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a>LibreSSL/3.3.6: error:06FFF064:digital envelope routines:CONF_modules_load:bad decrypt
 </span></code></pre></div>
 <p><code>curl https://localhost:8443/</code> from a default macOS shell fails the TLS handshake against the Caddy local-CA dev certificate. Same command from Linux works.</p>
 <p><strong>Cause</strong></p>
 <p>macOS ships a system <code>curl</code> linked against LibreSSL, which is stricter than OpenSSL on certain self-signed certificate profiles. Caddy's local CA issues an ECC intermediate that triggers this. Not a vibew bug — works around it client-side.</p>
 <p><strong>Primary fix — <code>vibew probe</code> (no external tools required)</strong></p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-34-1"><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a>vibew<span class="w"> </span>probe
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-38-1"><a id="__codelineno-38-1" name="__codelineno-38-1" href="#__codelineno-38-1"></a>vibew<span class="w"> </span>probe
 </span></code></pre></div>
 <p><code>vibew probe</code> uses Go's stdlib TLS stack and bypasses LibreSSL entirely. It is the canonical health check after <code>vibew dev</code> on macOS. With <code>--env &lt;name&gt;</code> it reads <code>tls.domain</code> from the merged config and probes the production endpoint with full cert verification.</p>
 <p><strong>Fallback — Homebrew curl (when non-vibew tooling must hit the endpoint)</strong></p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-35-1"><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a>brew<span class="w"> </span>install<span class="w"> </span>curl
-</span><span id="__span-35-2"><a id="__codelineno-35-2" name="__codelineno-35-2" href="#__codelineno-35-2"></a>/opt/homebrew/opt/curl/bin/curl<span class="w"> </span>--insecure<span class="w"> </span>https://localhost:8443/_vibewarden/health
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-39-1"><a id="__codelineno-39-1" name="__codelineno-39-1" href="#__codelineno-39-1"></a>brew<span class="w"> </span>install<span class="w"> </span>curl
+</span><span id="__span-39-2"><a id="__codelineno-39-2" name="__codelineno-39-2" href="#__codelineno-39-2"></a>/opt/homebrew/opt/curl/bin/curl<span class="w"> </span>--insecure<span class="w"> </span>https://localhost:8443/_vibewarden/health
 </span></code></pre></div>
 <p>The Homebrew bottle is linked against OpenSSL and accepts the dev cert with <code>--insecure</code>. Do <strong>not</strong> alias <code>curl</code> to the Homebrew binary system-wide — only use it for sidecar testing.</p>
 <p><strong>Fallback — Python <code>ssl</code> module (no Homebrew required)</strong></p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-36-1"><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a>python3<span class="w"> </span>-c<span class="w"> </span><span class="s1">'</span>
-</span><span id="__span-36-2"><a id="__codelineno-36-2" name="__codelineno-36-2" href="#__codelineno-36-2"></a><span class="s1">import ssl, urllib.request</span>
-</span><span id="__span-36-3"><a id="__codelineno-36-3" name="__codelineno-36-3" href="#__codelineno-36-3"></a><span class="s1">ctx = ssl._create_unverified_context()</span>
-</span><span id="__span-36-4"><a id="__codelineno-36-4" name="__codelineno-36-4" href="#__codelineno-36-4"></a><span class="s1">print(urllib.request.urlopen("https://localhost:8443/_vibewarden/health", context=ctx).read().decode())</span>
-</span><span id="__span-36-5"><a id="__codelineno-36-5" name="__codelineno-36-5" href="#__codelineno-36-5"></a><span class="s1">'</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-40-1"><a id="__codelineno-40-1" name="__codelineno-40-1" href="#__codelineno-40-1"></a>python3<span class="w"> </span>-c<span class="w"> </span><span class="s1">'</span>
+</span><span id="__span-40-2"><a id="__codelineno-40-2" name="__codelineno-40-2" href="#__codelineno-40-2"></a><span class="s1">import ssl, urllib.request</span>
+</span><span id="__span-40-3"><a id="__codelineno-40-3" name="__codelineno-40-3" href="#__codelineno-40-3"></a><span class="s1">ctx = ssl._create_unverified_context()</span>
+</span><span id="__span-40-4"><a id="__codelineno-40-4" name="__codelineno-40-4" href="#__codelineno-40-4"></a><span class="s1">print(urllib.request.urlopen("https://localhost:8443/_vibewarden/health", context=ctx).read().decode())</span>
+</span><span id="__span-40-5"><a id="__codelineno-40-5" name="__codelineno-40-5" href="#__codelineno-40-5"></a><span class="s1">'</span>
 </span></code></pre></div>
 <p>Python's bundled OpenSSL accepts the cert when verification is disabled. Useful when you cannot install Homebrew and do not have the <code>vibew</code> binary available.</p>
 <p><strong>Note</strong></p>
@@ -2692,18 +2766,18 @@ the project was cloned without the generated directory (it is gitignored by defa
 <h3 id="tls-handshake-error-immediately-after-deploy-acme-issuance-in-progress">TLS handshake error immediately after deploy (ACME issuance in progress)<a class="headerlink" href="#tls-handshake-error-immediately-after-deploy-acme-issuance-in-progress" title="Permanent link">&para;</a></h3>
 <p><strong>Symptom</strong></p>
 <p><code>vibew probe --env production</code> exits 1 with output like:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-37-1"><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a>ERROR: TLS handshake failed for 30s.
-</span><span id="__span-37-2"><a id="__codelineno-37-2" name="__codelineno-37-2" href="#__codelineno-37-2"></a>
-</span><span id="__span-37-3"><a id="__codelineno-37-3" name="__codelineno-37-3" href="#__codelineno-37-3"></a>Likely ACME (Let's Encrypt) issuance still in progress. Check:
-</span><span id="__span-37-4"><a id="__codelineno-37-4" name="__codelineno-37-4" href="#__codelineno-37-4"></a>  ssh &lt;host&gt; docker compose logs vibewarden | grep -i acme
-</span><span id="__span-37-5"><a id="__codelineno-37-5" name="__codelineno-37-5" href="#__codelineno-37-5"></a>If the cert hasn't been issued yet, retry `vibew probe --env production`
-</span><span id="__span-37-6"><a id="__codelineno-37-6" name="__codelineno-37-6" href="#__codelineno-37-6"></a>in another minute.
+<div class="language-text highlight"><pre><span></span><code><span id="__span-41-1"><a id="__codelineno-41-1" name="__codelineno-41-1" href="#__codelineno-41-1"></a>ERROR: TLS handshake failed for 30s.
+</span><span id="__span-41-2"><a id="__codelineno-41-2" name="__codelineno-41-2" href="#__codelineno-41-2"></a>
+</span><span id="__span-41-3"><a id="__codelineno-41-3" name="__codelineno-41-3" href="#__codelineno-41-3"></a>Likely ACME (Let's Encrypt) issuance still in progress. Check:
+</span><span id="__span-41-4"><a id="__codelineno-41-4" name="__codelineno-41-4" href="#__codelineno-41-4"></a>  ssh &lt;host&gt; docker compose logs vibewarden | grep -i acme
+</span><span id="__span-41-5"><a id="__codelineno-41-5" name="__codelineno-41-5" href="#__codelineno-41-5"></a>If the cert hasn't been issued yet, retry `vibew probe --env production`
+</span><span id="__span-41-6"><a id="__codelineno-41-6" name="__codelineno-41-6" href="#__codelineno-41-6"></a>in another minute.
 </span></code></pre></div>
 <p>Or — before the 30s budget is exhausted — progress lines on stderr:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-38-1"><a id="__codelineno-38-1" name="__codelineno-38-1" href="#__codelineno-38-1"></a>Waiting for ACME issuance... (TLS handshake failed; retrying 30s)
-</span><span id="__span-38-2"><a id="__codelineno-38-2" name="__codelineno-38-2" href="#__codelineno-38-2"></a>Waiting for ACME issuance... (2s elapsed)
-</span><span id="__span-38-3"><a id="__codelineno-38-3" name="__codelineno-38-3" href="#__codelineno-38-3"></a>Waiting for ACME issuance... (4s elapsed)
-</span><span id="__span-38-4"><a id="__codelineno-38-4" name="__codelineno-38-4" href="#__codelineno-38-4"></a>...
+<div class="language-text highlight"><pre><span></span><code><span id="__span-42-1"><a id="__codelineno-42-1" name="__codelineno-42-1" href="#__codelineno-42-1"></a>Waiting for ACME issuance... (TLS handshake failed; retrying 30s)
+</span><span id="__span-42-2"><a id="__codelineno-42-2" name="__codelineno-42-2" href="#__codelineno-42-2"></a>Waiting for ACME issuance... (2s elapsed)
+</span><span id="__span-42-3"><a id="__codelineno-42-3" name="__codelineno-42-3" href="#__codelineno-42-3"></a>Waiting for ACME issuance... (4s elapsed)
+</span><span id="__span-42-4"><a id="__codelineno-42-4" name="__codelineno-42-4" href="#__codelineno-42-4"></a>...
 </span></code></pre></div>
 <p><strong>Cause</strong></p>
 <p>Let's Encrypt (or ZeroSSL) ACME certificate issuance typically takes 5–30 s
@@ -2714,11 +2788,11 @@ self-signed fallback that the strict prober (used by <code>--env</code>) rejects
 for up to 30s. If the cert is issued within that window, the probe falls
 through to the normal boot-gap check and exits 0 on healthy.</p>
 <p>If 30s is not enough:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-39-1"><a id="__codelineno-39-1" name="__codelineno-39-1" href="#__codelineno-39-1"></a><span class="c1"># Check whether ACME is still working</span>
-</span><span id="__span-39-2"><a id="__codelineno-39-2" name="__codelineno-39-2" href="#__codelineno-39-2"></a>ssh<span class="w"> </span>&lt;your-ssh-user&gt;@&lt;your-ssh-host&gt;<span class="w"> </span><span class="s1">'docker compose logs vibewarden | grep -i acme'</span>
-</span><span id="__span-39-3"><a id="__codelineno-39-3" name="__codelineno-39-3" href="#__codelineno-39-3"></a>
-</span><span id="__span-39-4"><a id="__codelineno-39-4" name="__codelineno-39-4" href="#__codelineno-39-4"></a><span class="c1"># Then retry</span>
-</span><span id="__span-39-5"><a id="__codelineno-39-5" name="__codelineno-39-5" href="#__codelineno-39-5"></a>vibew<span class="w"> </span>probe<span class="w"> </span>--env<span class="w"> </span>production
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-43-1"><a id="__codelineno-43-1" name="__codelineno-43-1" href="#__codelineno-43-1"></a><span class="c1"># Check whether ACME is still working</span>
+</span><span id="__span-43-2"><a id="__codelineno-43-2" name="__codelineno-43-2" href="#__codelineno-43-2"></a>ssh<span class="w"> </span>&lt;your-ssh-user&gt;@&lt;your-ssh-host&gt;<span class="w"> </span><span class="s1">'docker compose logs vibewarden | grep -i acme'</span>
+</span><span id="__span-43-3"><a id="__codelineno-43-3" name="__codelineno-43-3" href="#__codelineno-43-3"></a>
+</span><span id="__span-43-4"><a id="__codelineno-43-4" name="__codelineno-43-4" href="#__codelineno-43-4"></a><span class="c1"># Then retry</span>
+</span><span id="__span-43-5"><a id="__codelineno-43-5" name="__codelineno-43-5" href="#__codelineno-43-5"></a>vibew<span class="w"> </span>probe<span class="w"> </span>--env<span class="w"> </span>production
 </span></code></pre></div>
 <p><strong>Conditions required for the TLS retry loop to engage:</strong></p>
 <ul>
@@ -2732,7 +2806,7 @@ through to the normal boot-gap check and exits 0 on healthy.</p>
   per-env error message.</li>
 </ul>
 <p><strong>If ACME keeps failing</strong></p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-40-1"><a id="__codelineno-40-1" name="__codelineno-40-1" href="#__codelineno-40-1"></a>ssh<span class="w"> </span>&lt;your-ssh-user&gt;@&lt;your-ssh-host&gt;<span class="w"> </span><span class="s1">'docker compose logs vibewarden --tail 100 | grep -i acme'</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-44-1"><a id="__codelineno-44-1" name="__codelineno-44-1" href="#__codelineno-44-1"></a>ssh<span class="w"> </span>&lt;your-ssh-user&gt;@&lt;your-ssh-host&gt;<span class="w"> </span><span class="s1">'docker compose logs vibewarden --tail 100 | grep -i acme'</span>
 </span></code></pre></div>
 <p>Common causes: port 80 blocked by the host firewall (ACME HTTP-01 requires
 inbound TCP 80), DNS not yet propagated (A record points to the wrong IP),
@@ -2744,15 +2818,15 @@ the local check and inspect the sidecar logs directly).</p>
 removed in v0.18.3 (it produced misleading WARNs before <code>vibew dev</code> was started).
 Use <code>_vibewarden/health</code> or <code>vibew logs</code> to diagnose container issues after the
 stack is running.</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-41-1"><a id="__codelineno-41-1" name="__codelineno-41-1" href="#__codelineno-41-1"></a><span class="c1"># Check runtime health after vibew dev is up (vibew probe preferred on macOS)</span>
-</span><span id="__span-41-2"><a id="__codelineno-41-2" name="__codelineno-41-2" href="#__codelineno-41-2"></a>vibew<span class="w"> </span>probe
-</span><span id="__span-41-3"><a id="__codelineno-41-3" name="__codelineno-41-3" href="#__codelineno-41-3"></a>
-</span><span id="__span-41-4"><a id="__codelineno-41-4" name="__codelineno-41-4" href="#__codelineno-41-4"></a><span class="c1"># Or with curl (works on Linux; on macOS requires Homebrew curl or Python workaround)</span>
-</span><span id="__span-41-5"><a id="__codelineno-41-5" name="__codelineno-41-5" href="#__codelineno-41-5"></a>curl<span class="w"> </span>https://localhost:8443/_vibewarden/health
-</span><span id="__span-41-6"><a id="__codelineno-41-6" name="__codelineno-41-6" href="#__codelineno-41-6"></a>
-</span><span id="__span-41-7"><a id="__codelineno-41-7" name="__codelineno-41-7" href="#__codelineno-41-7"></a><span class="c1"># Stream logs for a specific service</span>
-</span><span id="__span-41-8"><a id="__codelineno-41-8" name="__codelineno-41-8" href="#__codelineno-41-8"></a>vibew<span class="w"> </span>logs<span class="w"> </span>kratos<span class="w"> </span>--tail<span class="w"> </span><span class="m">50</span>
-</span><span id="__span-41-9"><a id="__codelineno-41-9" name="__codelineno-41-9" href="#__codelineno-41-9"></a>vibew<span class="w"> </span>logs<span class="w"> </span>kratos-db<span class="w"> </span>--tail<span class="w"> </span><span class="m">100</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-45-1"><a id="__codelineno-45-1" name="__codelineno-45-1" href="#__codelineno-45-1"></a><span class="c1"># Check runtime health after vibew dev is up (vibew probe preferred on macOS)</span>
+</span><span id="__span-45-2"><a id="__codelineno-45-2" name="__codelineno-45-2" href="#__codelineno-45-2"></a>vibew<span class="w"> </span>probe
+</span><span id="__span-45-3"><a id="__codelineno-45-3" name="__codelineno-45-3" href="#__codelineno-45-3"></a>
+</span><span id="__span-45-4"><a id="__codelineno-45-4" name="__codelineno-45-4" href="#__codelineno-45-4"></a><span class="c1"># Or with curl (works on Linux; on macOS requires Homebrew curl or Python workaround)</span>
+</span><span id="__span-45-5"><a id="__codelineno-45-5" name="__codelineno-45-5" href="#__codelineno-45-5"></a>curl<span class="w"> </span>https://localhost:8443/_vibewarden/health
+</span><span id="__span-45-6"><a id="__codelineno-45-6" name="__codelineno-45-6" href="#__codelineno-45-6"></a>
+</span><span id="__span-45-7"><a id="__codelineno-45-7" name="__codelineno-45-7" href="#__codelineno-45-7"></a><span class="c1"># Stream logs for a specific service</span>
+</span><span id="__span-45-8"><a id="__codelineno-45-8" name="__codelineno-45-8" href="#__codelineno-45-8"></a>vibew<span class="w"> </span>logs<span class="w"> </span>kratos<span class="w"> </span>--tail<span class="w"> </span><span class="m">50</span>
+</span><span id="__span-45-9"><a id="__codelineno-45-9" name="__codelineno-45-9" href="#__codelineno-45-9"></a>vibew<span class="w"> </span>logs<span class="w"> </span>kratos-db<span class="w"> </span>--tail<span class="w"> </span><span class="m">100</span>
 </span></code></pre></div>
 <p><strong>Common Kratos issues:</strong></p>
 <table>
@@ -2790,12 +2864,12 @@ stack is running.</p>
 </tbody>
 </table>
 <p><strong>Postgres stuck in a restart loop:</strong></p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-42-1"><a id="__codelineno-42-1" name="__codelineno-42-1" href="#__codelineno-42-1"></a><span class="c1"># Check the logs for the failing container</span>
-</span><span id="__span-42-2"><a id="__codelineno-42-2" name="__codelineno-42-2" href="#__codelineno-42-2"></a>vibew<span class="w"> </span>logs<span class="w"> </span>kratos-db<span class="w"> </span>--tail<span class="w"> </span><span class="m">100</span>
-</span><span id="__span-42-3"><a id="__codelineno-42-3" name="__codelineno-42-3" href="#__codelineno-42-3"></a>
-</span><span id="__span-42-4"><a id="__codelineno-42-4" name="__codelineno-42-4" href="#__codelineno-42-4"></a><span class="c1"># Common fix: wipe the volume and let Postgres reinitialise</span>
-</span><span id="__span-42-5"><a id="__codelineno-42-5" name="__codelineno-42-5" href="#__codelineno-42-5"></a>docker<span class="w"> </span>compose<span class="w"> </span>-f<span class="w"> </span>.vibewarden/generated/docker-compose.yml<span class="w"> </span>down<span class="w"> </span>-v
-</span><span id="__span-42-6"><a id="__codelineno-42-6" name="__codelineno-42-6" href="#__codelineno-42-6"></a>vibew<span class="w"> </span>dev
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-46-1"><a id="__codelineno-46-1" name="__codelineno-46-1" href="#__codelineno-46-1"></a><span class="c1"># Check the logs for the failing container</span>
+</span><span id="__span-46-2"><a id="__codelineno-46-2" name="__codelineno-46-2" href="#__codelineno-46-2"></a>vibew<span class="w"> </span>logs<span class="w"> </span>kratos-db<span class="w"> </span>--tail<span class="w"> </span><span class="m">100</span>
+</span><span id="__span-46-3"><a id="__codelineno-46-3" name="__codelineno-46-3" href="#__codelineno-46-3"></a>
+</span><span id="__span-46-4"><a id="__codelineno-46-4" name="__codelineno-46-4" href="#__codelineno-46-4"></a><span class="c1"># Common fix: wipe the volume and let Postgres reinitialise</span>
+</span><span id="__span-46-5"><a id="__codelineno-46-5" name="__codelineno-46-5" href="#__codelineno-46-5"></a>docker<span class="w"> </span>compose<span class="w"> </span>-f<span class="w"> </span>.vibewarden/generated/docker-compose.yml<span class="w"> </span>down<span class="w"> </span>-v
+</span><span id="__span-46-6"><a id="__codelineno-46-6" name="__codelineno-46-6" href="#__codelineno-46-6"></a>vibew<span class="w"> </span>dev
 </span></code></pre></div>
 <div class="admonition warning">
 <p class="admonition-title">Data loss</p>
@@ -2830,21 +2904,21 @@ state from an earlier version, run <code>vibew down -v --yes</code> once.</p>
 <li>The volume was created by a different project that shares the Compose project name.</li>
 </ul>
 <p><code>vibew dev</code> detects this and prints:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-43-1"><a id="__codelineno-43-1" name="__codelineno-43-1" href="#__codelineno-43-1"></a>Kratos database migration failed -- credential mismatch.
-</span><span id="__span-43-2"><a id="__codelineno-43-2" name="__codelineno-43-2" href="#__codelineno-43-2"></a>
-</span><span id="__span-43-3"><a id="__codelineno-43-3" name="__codelineno-43-3" href="#__codelineno-43-3"></a>  The kratos-db volume was created by an earlier run and still holds that run's
-</span><span id="__span-43-4"><a id="__codelineno-43-4" name="__codelineno-43-4" href="#__codelineno-43-4"></a>  Postgres password, which no longer matches .credentials/.env. Since ADR-115
-</span><span id="__span-43-5"><a id="__codelineno-43-5" name="__codelineno-43-5" href="#__codelineno-43-5"></a>  vibew reuses .credentials across runs, so this means the credentials were
-</span><span id="__span-43-6"><a id="__codelineno-43-6" name="__codelineno-43-6" href="#__codelineno-43-6"></a>  rotated (`--rotate-credentials`), deleted or replaced while the volume
-</span><span id="__span-43-7"><a id="__codelineno-43-7" name="__codelineno-43-7" href="#__codelineno-43-7"></a>  survived.
-</span><span id="__span-43-8"><a id="__codelineno-43-8" name="__codelineno-43-8" href="#__codelineno-43-8"></a>
-</span><span id="__span-43-9"><a id="__codelineno-43-9" name="__codelineno-43-9" href="#__codelineno-43-9"></a>Recovery (this destroys local auth data: users, sessions):
-</span><span id="__span-43-10"><a id="__codelineno-43-10" name="__codelineno-43-10" href="#__codelineno-43-10"></a>
-</span><span id="__span-43-11"><a id="__codelineno-43-11" name="__codelineno-43-11" href="#__codelineno-43-11"></a>  vibew down -v --yes &amp;&amp; vibew dev
-</span><span id="__span-43-12"><a id="__codelineno-43-12" name="__codelineno-43-12" href="#__codelineno-43-12"></a>
-</span><span id="__span-43-13"><a id="__codelineno-43-13" name="__codelineno-43-13" href="#__codelineno-43-13"></a>  or: vibew dev --rebuild --volumes
-</span><span id="__span-43-14"><a id="__codelineno-43-14" name="__codelineno-43-14" href="#__codelineno-43-14"></a>
-</span><span id="__span-43-15"><a id="__codelineno-43-15" name="__codelineno-43-15" href="#__codelineno-43-15"></a>See the raw failure with: vibew logs kratos-migrate
+<div class="language-text highlight"><pre><span></span><code><span id="__span-47-1"><a id="__codelineno-47-1" name="__codelineno-47-1" href="#__codelineno-47-1"></a>Kratos database migration failed -- credential mismatch.
+</span><span id="__span-47-2"><a id="__codelineno-47-2" name="__codelineno-47-2" href="#__codelineno-47-2"></a>
+</span><span id="__span-47-3"><a id="__codelineno-47-3" name="__codelineno-47-3" href="#__codelineno-47-3"></a>  The kratos-db volume was created by an earlier run and still holds that run's
+</span><span id="__span-47-4"><a id="__codelineno-47-4" name="__codelineno-47-4" href="#__codelineno-47-4"></a>  Postgres password, which no longer matches .credentials/.env. Since ADR-115
+</span><span id="__span-47-5"><a id="__codelineno-47-5" name="__codelineno-47-5" href="#__codelineno-47-5"></a>  vibew reuses .credentials across runs, so this means the credentials were
+</span><span id="__span-47-6"><a id="__codelineno-47-6" name="__codelineno-47-6" href="#__codelineno-47-6"></a>  rotated (`--rotate-credentials`), deleted or replaced while the volume
+</span><span id="__span-47-7"><a id="__codelineno-47-7" name="__codelineno-47-7" href="#__codelineno-47-7"></a>  survived.
+</span><span id="__span-47-8"><a id="__codelineno-47-8" name="__codelineno-47-8" href="#__codelineno-47-8"></a>
+</span><span id="__span-47-9"><a id="__codelineno-47-9" name="__codelineno-47-9" href="#__codelineno-47-9"></a>Recovery (this destroys local auth data: users, sessions):
+</span><span id="__span-47-10"><a id="__codelineno-47-10" name="__codelineno-47-10" href="#__codelineno-47-10"></a>
+</span><span id="__span-47-11"><a id="__codelineno-47-11" name="__codelineno-47-11" href="#__codelineno-47-11"></a>  vibew down -v --yes &amp;&amp; vibew dev
+</span><span id="__span-47-12"><a id="__codelineno-47-12" name="__codelineno-47-12" href="#__codelineno-47-12"></a>
+</span><span id="__span-47-13"><a id="__codelineno-47-13" name="__codelineno-47-13" href="#__codelineno-47-13"></a>  or: vibew dev --rebuild --volumes
+</span><span id="__span-47-14"><a id="__codelineno-47-14" name="__codelineno-47-14" href="#__codelineno-47-14"></a>
+</span><span id="__span-47-15"><a id="__codelineno-47-15" name="__codelineno-47-15" href="#__codelineno-47-15"></a>See the raw failure with: vibew logs kratos-migrate
 </span></code></pre></div>
 <p><code>vibew doctor</code> reports the same condition as <code>[FAIL] Kratos DB credentials</code> for a stack
 that is already stuck, so you do not have to re-run <code>vibew dev</code> to get the diagnosis.</p>
@@ -2864,23 +2938,23 @@ real cause with <code>vibew logs kratos-migrate</code>.</p>
 <p>On a project with <code>auth.mode: kratos</code>, replacing the credentials and keeping the
 <code>kratos-db</code> volume cannot produce a stack that starts. <code>vibew dev</code> therefore does both
 in one run, or not at all:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-44-1"><a id="__codelineno-44-1" name="__codelineno-44-1" href="#__codelineno-44-1"></a>vibew<span class="w"> </span>dev<span class="w"> </span>--rebuild<span class="w"> </span>--volumes<span class="w"> </span>--rotate-credentials
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-48-1"><a id="__codelineno-48-1" name="__codelineno-48-1" href="#__codelineno-48-1"></a>vibew<span class="w"> </span>dev<span class="w"> </span>--rebuild<span class="w"> </span>--volumes<span class="w"> </span>--rotate-credentials
 </span></code></pre></div>
 <p>That removes the volume, deletes <code>.vibewarden/generated/.credentials</code> and <code>.env</code>,
 generates a new set and starts the stack. It destroys local auth data (users,
 sessions). <code>vibew down -v --yes &amp;&amp; vibew dev</code> has the same effect.</p>
 <p>A bare <code>vibew dev --rotate-credentials</code> on such a project stops before touching
 anything:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-45-1"><a id="__codelineno-45-1" name="__codelineno-45-1" href="#__codelineno-45-1"></a>--rotate-credentials cannot start this stack on its own.
-</span><span id="__span-45-2"><a id="__codelineno-45-2" name="__codelineno-45-2" href="#__codelineno-45-2"></a>
-</span><span id="__span-45-3"><a id="__codelineno-45-3" name="__codelineno-45-3" href="#__codelineno-45-3"></a>  This project runs a vibew-managed kratos-db, and that volume keeps the
-</span><span id="__span-45-4"><a id="__codelineno-45-4" name="__codelineno-45-4" href="#__codelineno-45-4"></a>  Postgres password it was initialised with. [...]
-</span><span id="__span-45-5"><a id="__codelineno-45-5" name="__codelineno-45-5" href="#__codelineno-45-5"></a>
-</span><span id="__span-45-6"><a id="__codelineno-45-6" name="__codelineno-45-6" href="#__codelineno-45-6"></a>Rotate the credentials and remove the volume in one run (destroys local auth data: users, sessions):
-</span><span id="__span-45-7"><a id="__codelineno-45-7" name="__codelineno-45-7" href="#__codelineno-45-7"></a>
-</span><span id="__span-45-8"><a id="__codelineno-45-8" name="__codelineno-45-8" href="#__codelineno-45-8"></a>    vibew dev --rebuild --volumes --rotate-credentials
-</span><span id="__span-45-9"><a id="__codelineno-45-9" name="__codelineno-45-9" href="#__codelineno-45-9"></a>
-</span><span id="__span-45-10"><a id="__codelineno-45-10" name="__codelineno-45-10" href="#__codelineno-45-10"></a>  or: vibew down -v --yes &amp;&amp; vibew dev
+<div class="language-text highlight"><pre><span></span><code><span id="__span-49-1"><a id="__codelineno-49-1" name="__codelineno-49-1" href="#__codelineno-49-1"></a>--rotate-credentials cannot start this stack on its own.
+</span><span id="__span-49-2"><a id="__codelineno-49-2" name="__codelineno-49-2" href="#__codelineno-49-2"></a>
+</span><span id="__span-49-3"><a id="__codelineno-49-3" name="__codelineno-49-3" href="#__codelineno-49-3"></a>  This project runs a vibew-managed kratos-db, and that volume keeps the
+</span><span id="__span-49-4"><a id="__codelineno-49-4" name="__codelineno-49-4" href="#__codelineno-49-4"></a>  Postgres password it was initialised with. [...]
+</span><span id="__span-49-5"><a id="__codelineno-49-5" name="__codelineno-49-5" href="#__codelineno-49-5"></a>
+</span><span id="__span-49-6"><a id="__codelineno-49-6" name="__codelineno-49-6" href="#__codelineno-49-6"></a>Rotate the credentials and remove the volume in one run (destroys local auth data: users, sessions):
+</span><span id="__span-49-7"><a id="__codelineno-49-7" name="__codelineno-49-7" href="#__codelineno-49-7"></a>
+</span><span id="__span-49-8"><a id="__codelineno-49-8" name="__codelineno-49-8" href="#__codelineno-49-8"></a>    vibew dev --rebuild --volumes --rotate-credentials
+</span><span id="__span-49-9"><a id="__codelineno-49-9" name="__codelineno-49-9" href="#__codelineno-49-9"></a>
+</span><span id="__span-49-10"><a id="__codelineno-49-10" name="__codelineno-49-10" href="#__codelineno-49-10"></a>  or: vibew down -v --yes &amp;&amp; vibew dev
 </span></code></pre></div>
 <p>Without a vibew-managed <code>kratos-db</code> (<code>auth.mode</code> other than <code>kratos</code>, an external
 Kratos, or an external database) there is no volume to invalidate, so
@@ -2894,25 +2968,25 @@ start. That command deletes the rotated files along with the volume, and the nex
 <p>Since v0.18.3, <code>vibew dev</code> verifies that the app image was built for the
 current project before starting the stack. Two failure variants:</p>
 <p><strong>Variant 1 — image built by a different project (same tag, different directory)</strong></p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-46-1"><a id="__codelineno-46-1" name="__codelineno-46-1" href="#__codelineno-46-1"></a>Error: app image &lt;tag&gt; was built from a different project.
-</span><span id="__span-46-2"><a id="__codelineno-46-2" name="__codelineno-46-2" href="#__codelineno-46-2"></a>  Built from: /Users/foo/old-project
-</span><span id="__span-46-3"><a id="__codelineno-46-3" name="__codelineno-46-3" href="#__codelineno-46-3"></a>  Current:    /Users/you/current-project
-</span><span id="__span-46-4"><a id="__codelineno-46-4" name="__codelineno-46-4" href="#__codelineno-46-4"></a>
-</span><span id="__span-46-5"><a id="__codelineno-46-5" name="__codelineno-46-5" href="#__codelineno-46-5"></a>Rebuild with: vibew dev --rebuild
+<div class="language-text highlight"><pre><span></span><code><span id="__span-50-1"><a id="__codelineno-50-1" name="__codelineno-50-1" href="#__codelineno-50-1"></a>Error: app image &lt;tag&gt; was built from a different project.
+</span><span id="__span-50-2"><a id="__codelineno-50-2" name="__codelineno-50-2" href="#__codelineno-50-2"></a>  Built from: /Users/foo/old-project
+</span><span id="__span-50-3"><a id="__codelineno-50-3" name="__codelineno-50-3" href="#__codelineno-50-3"></a>  Current:    /Users/you/current-project
+</span><span id="__span-50-4"><a id="__codelineno-50-4" name="__codelineno-50-4" href="#__codelineno-50-4"></a>
+</span><span id="__span-50-5"><a id="__codelineno-50-5" name="__codelineno-50-5" href="#__codelineno-50-5"></a>Rebuild with: vibew dev --rebuild
 </span></code></pre></div>
 <p><strong>Cause:</strong> Two projects with the same directory name share the same
 <code>&lt;name&gt;-app:latest</code> tag. Docker reused the existing image without warning.</p>
 <p><strong>Variant 2 — image has no project-root label (pre-v0.18.3 or external build)</strong></p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-47-1"><a id="__codelineno-47-1" name="__codelineno-47-1" href="#__codelineno-47-1"></a>Error: app image &lt;tag&gt; is missing the vibew project-root label.
-</span><span id="__span-47-2"><a id="__codelineno-47-2" name="__codelineno-47-2" href="#__codelineno-47-2"></a>  This image was built before VibeWarden v0.18.3 OR by something other than vibew build.
-</span><span id="__span-47-3"><a id="__codelineno-47-3" name="__codelineno-47-3" href="#__codelineno-47-3"></a>  Current project: /Users/you/current-project
-</span><span id="__span-47-4"><a id="__codelineno-47-4" name="__codelineno-47-4" href="#__codelineno-47-4"></a>
-</span><span id="__span-47-5"><a id="__codelineno-47-5" name="__codelineno-47-5" href="#__codelineno-47-5"></a>Rebuild with: vibew dev --rebuild
+<div class="language-text highlight"><pre><span></span><code><span id="__span-51-1"><a id="__codelineno-51-1" name="__codelineno-51-1" href="#__codelineno-51-1"></a>Error: app image &lt;tag&gt; is missing the vibew project-root label.
+</span><span id="__span-51-2"><a id="__codelineno-51-2" name="__codelineno-51-2" href="#__codelineno-51-2"></a>  This image was built before VibeWarden v0.18.3 OR by something other than vibew build.
+</span><span id="__span-51-3"><a id="__codelineno-51-3" name="__codelineno-51-3" href="#__codelineno-51-3"></a>  Current project: /Users/you/current-project
+</span><span id="__span-51-4"><a id="__codelineno-51-4" name="__codelineno-51-4" href="#__codelineno-51-4"></a>
+</span><span id="__span-51-5"><a id="__codelineno-51-5" name="__codelineno-51-5" href="#__codelineno-51-5"></a>Rebuild with: vibew dev --rebuild
 </span></code></pre></div>
 <p><strong>Cause:</strong> Images built by VibeWarden ≤ v0.18.2 carry no identity label.
 Every project hits Variant 2 on the first <code>vibew dev</code> after upgrading to v0.18.3.</p>
 <p><strong>Fix — both variants</strong></p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-48-1"><a id="__codelineno-48-1" name="__codelineno-48-1" href="#__codelineno-48-1"></a>vibew<span class="w"> </span>dev<span class="w"> </span>--rebuild
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-52-1"><a id="__codelineno-52-1" name="__codelineno-52-1" href="#__codelineno-52-1"></a>vibew<span class="w"> </span>dev<span class="w"> </span>--rebuild
 </span></code></pre></div>
 <p><code>--rebuild</code> stops the stack, removes the app image, rebuilds via <code>vibew build</code>, and starts
 the stack. Volumes are preserved. To also reset named volumes (kratos-db data, LE certs),
@@ -2921,17 +2995,17 @@ pass <code>--rebuild --volumes</code>.</p>
 check only runs on the vibew-derived canonical tag. An INFO line is written to
 stderr so you can confirm the skip occurred.</p>
 <p><strong>After recovery, verify with logs:</strong></p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-49-1"><a id="__codelineno-49-1" name="__codelineno-49-1" href="#__codelineno-49-1"></a>vibew<span class="w"> </span>logs<span class="w"> </span>--since<span class="w"> </span>2m<span class="w"> </span>vibewarden<span class="w">    </span><span class="c1"># confirm the sidecar started cleanly</span>
-</span><span id="__span-49-2"><a id="__codelineno-49-2" name="__codelineno-49-2" href="#__codelineno-49-2"></a>vibew<span class="w"> </span>logs<span class="w"> </span>--follow<span class="w">                 </span><span class="c1"># stream all services to watch for restart loops</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-53-1"><a id="__codelineno-53-1" name="__codelineno-53-1" href="#__codelineno-53-1"></a>vibew<span class="w"> </span>logs<span class="w"> </span>--since<span class="w"> </span>2m<span class="w"> </span>vibewarden<span class="w">    </span><span class="c1"># confirm the sidecar started cleanly</span>
+</span><span id="__span-53-2"><a id="__codelineno-53-2" name="__codelineno-53-2" href="#__codelineno-53-2"></a>vibew<span class="w"> </span>logs<span class="w"> </span>--follow<span class="w">                 </span><span class="c1"># stream all services to watch for restart loops</span>
 </span></code></pre></div>
 <hr />
 <h3 id="vibew-bundle-reports-stale"><code>vibew bundle</code> reports STALE<a class="headerlink" href="#vibew-bundle-reports-stale" title="Permanent link">&para;</a></h3>
 <p><strong>Symptom</strong></p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-50-1"><a id="__codelineno-50-1" name="__codelineno-50-1" href="#__codelineno-50-1"></a>Freshness:    STALE
-</span><span id="__span-50-2"><a id="__codelineno-50-2" name="__codelineno-50-2" href="#__codelineno-50-2"></a>  - modified: Dockerfile
-</span><span id="__span-50-3"><a id="__codelineno-50-3" name="__codelineno-50-3" href="#__codelineno-50-3"></a>  - modified: vibewarden.production.yaml
-</span><span id="__span-50-4"><a id="__codelineno-50-4" name="__codelineno-50-4" href="#__codelineno-50-4"></a>  - added:    src/handler.go
-</span><span id="__span-50-5"><a id="__codelineno-50-5" name="__codelineno-50-5" href="#__codelineno-50-5"></a>  (and 2 more)
+<div class="language-text highlight"><pre><span></span><code><span id="__span-54-1"><a id="__codelineno-54-1" name="__codelineno-54-1" href="#__codelineno-54-1"></a>Freshness:    STALE
+</span><span id="__span-54-2"><a id="__codelineno-54-2" name="__codelineno-54-2" href="#__codelineno-54-2"></a>  - modified: Dockerfile
+</span><span id="__span-54-3"><a id="__codelineno-54-3" name="__codelineno-54-3" href="#__codelineno-54-3"></a>  - modified: vibewarden.production.yaml
+</span><span id="__span-54-4"><a id="__codelineno-54-4" name="__codelineno-54-4" href="#__codelineno-54-4"></a>  - added:    src/handler.go
+</span><span id="__span-54-5"><a id="__codelineno-54-5" name="__codelineno-54-5" href="#__codelineno-54-5"></a>  (and 2 more)
 </span></code></pre></div>
 <p><strong>Cause</strong></p>
 <p>One or more source files changed content since the last successful <code>vibew bundle</code> run.
@@ -2939,12 +3013,12 @@ The freshness check compares a per-file SHA-256 digest of all non-ignored projec
 against the stored baseline at <code>.vibewarden/.input-digest</code>. A STALE verdict means the
 image was built before those changes — the bundle may not reflect the current source.</p>
 <p><strong>Fix — rebuild the image and re-bundle</strong></p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-51-1"><a id="__codelineno-51-1" name="__codelineno-51-1" href="#__codelineno-51-1"></a>vibew<span class="w"> </span>bundle<span class="w"> </span>--build
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-55-1"><a id="__codelineno-55-1" name="__codelineno-55-1" href="#__codelineno-55-1"></a>vibew<span class="w"> </span>bundle<span class="w"> </span>--build
 </span></code></pre></div>
 <p><code>--build</code> runs <code>vibew build --platform &lt;target&gt;</code> before bundling. The freshness baseline
 is updated after a successful bundle.</p>
 <p><strong>Fix — suppress (when you know the image is correct)</strong></p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-52-1"><a id="__codelineno-52-1" name="__codelineno-52-1" href="#__codelineno-52-1"></a>vibew<span class="w"> </span>bundle<span class="w"> </span>--allow-stale
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-56-1"><a id="__codelineno-56-1" name="__codelineno-56-1" href="#__codelineno-56-1"></a>vibew<span class="w"> </span>bundle<span class="w"> </span>--allow-stale
 </span></code></pre></div>
 <p>Use <code>--allow-stale</code> when the changed files are irrelevant to the build (for example,
 documentation or test fixtures committed after the image was built intentionally).
@@ -2969,28 +3043,28 @@ generated and idempotent — do not edit it.</p>
 <hr />
 <h3 id="secrets-plugin-fails-to-start-missing-master-key">Secrets plugin fails to start -- missing master key<a class="headerlink" href="#secrets-plugin-fails-to-start-missing-master-key" title="Permanent link">&para;</a></h3>
 <p><strong>Symptom</strong></p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-53-1"><a id="__codelineno-53-1" name="__codelineno-53-1" href="#__codelineno-53-1"></a>secrets plugin: builtin store: master key not configured
+<div class="language-text highlight"><pre><span></span><code><span id="__span-57-1"><a id="__codelineno-57-1" name="__codelineno-57-1" href="#__codelineno-57-1"></a>secrets plugin: builtin store: master key not configured
 </span></code></pre></div>
 <p><strong>Cause</strong></p>
 <p>The <code>VIBEWARDEN_SECRETS_MASTER_KEY</code> environment variable is not set and
 <code>secrets.builtin.key_file</code> is not configured in <code>vibewarden.yaml</code>. The built-in
 encrypted secret store requires a 32-byte master key to encrypt and decrypt secrets.</p>
 <p><strong>Fix</strong></p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-54-1"><a id="__codelineno-54-1" name="__codelineno-54-1" href="#__codelineno-54-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">VIBEWARDEN_SECRETS_MASTER_KEY</span><span class="o">=</span><span class="k">$(</span>openssl<span class="w"> </span>rand<span class="w"> </span>-hex<span class="w"> </span><span class="m">32</span><span class="k">)</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-58-1"><a id="__codelineno-58-1" name="__codelineno-58-1" href="#__codelineno-58-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">VIBEWARDEN_SECRETS_MASTER_KEY</span><span class="o">=</span><span class="k">$(</span>openssl<span class="w"> </span>rand<span class="w"> </span>-hex<span class="w"> </span><span class="m">32</span><span class="k">)</span>
 </span></code></pre></div>
 <p>Or set <code>secrets.builtin.key_file</code> in <code>vibewarden.yaml</code> pointing to a file that contains the
 hex-encoded 32-byte key:</p>
-<div class="language-yaml highlight"><pre><span></span><code><span id="__span-55-1"><a id="__codelineno-55-1" name="__codelineno-55-1" href="#__codelineno-55-1"></a><span class="nt">secrets</span><span class="p">:</span>
-</span><span id="__span-55-2"><a id="__codelineno-55-2" name="__codelineno-55-2" href="#__codelineno-55-2"></a><span class="w">  </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
-</span><span id="__span-55-3"><a id="__codelineno-55-3" name="__codelineno-55-3" href="#__codelineno-55-3"></a><span class="w">  </span><span class="nt">store</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">builtin</span>
-</span><span id="__span-55-4"><a id="__codelineno-55-4" name="__codelineno-55-4" href="#__codelineno-55-4"></a><span class="w">  </span><span class="nt">builtin</span><span class="p">:</span>
-</span><span id="__span-55-5"><a id="__codelineno-55-5" name="__codelineno-55-5" href="#__codelineno-55-5"></a><span class="w">    </span><span class="nt">key_file</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/path/to/master.key</span>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-59-1"><a id="__codelineno-59-1" name="__codelineno-59-1" href="#__codelineno-59-1"></a><span class="nt">secrets</span><span class="p">:</span>
+</span><span id="__span-59-2"><a id="__codelineno-59-2" name="__codelineno-59-2" href="#__codelineno-59-2"></a><span class="w">  </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</span><span id="__span-59-3"><a id="__codelineno-59-3" name="__codelineno-59-3" href="#__codelineno-59-3"></a><span class="w">  </span><span class="nt">store</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">builtin</span>
+</span><span id="__span-59-4"><a id="__codelineno-59-4" name="__codelineno-59-4" href="#__codelineno-59-4"></a><span class="w">  </span><span class="nt">builtin</span><span class="p">:</span>
+</span><span id="__span-59-5"><a id="__codelineno-59-5" name="__codelineno-59-5" href="#__codelineno-59-5"></a><span class="w">    </span><span class="nt">key_file</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/path/to/master.key</span>
 </span></code></pre></div>
 <p>Save the master key somewhere safe -- if you lose it, your secrets are unrecoverable.</p>
 <hr />
 <h3 id="openbao-unseal-key-missing-after-host-reboot-or-bundle-re-run">OpenBao: unseal key missing after host reboot or bundle re-run<a class="headerlink" href="#openbao-unseal-key-missing-after-host-reboot-or-bundle-re-run" title="Permanent link">&para;</a></h3>
 <p><strong>Symptom</strong> (from <code>docker compose logs seed-secrets</code>):</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-56-1"><a id="__codelineno-56-1" name="__codelineno-56-1" href="#__codelineno-56-1"></a>ERROR: OPENBAO_UNSEAL_KEY not found in /.credentials — vault is initialized but unseal key is missing. Recover manually.
+<div class="language-text highlight"><pre><span></span><code><span id="__span-60-1"><a id="__codelineno-60-1" name="__codelineno-60-1" href="#__codelineno-60-1"></a>ERROR: OPENBAO_UNSEAL_KEY not found in /.credentials — vault is initialized but unseal key is missing. Recover manually.
 </span></code></pre></div>
 <p><strong>Cause</strong></p>
 <p><code>seed-secrets.sh</code> writes <code>OPENBAO_UNSEAL_KEY</code> into <code>.credentials</code> on first boot (v0.19+,
@@ -3006,14 +3080,14 @@ ADR-104). The key is missing because either:</p>
 <li>Restore <code>.credentials</code> from your backup (the version containing <code>OPENBAO_UNSEAL_KEY</code>).</li>
 <li>
 <p>Restart the stack:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-57-1"><a id="__codelineno-57-1" name="__codelineno-57-1" href="#__codelineno-57-1"></a>ssh<span class="w"> </span>&lt;your-ssh-user&gt;@&lt;your-ssh-host&gt;<span class="w"> </span><span class="s1">'cd /path/to/bundle &amp;&amp; docker compose restart'</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-61-1"><a id="__codelineno-61-1" name="__codelineno-61-1" href="#__codelineno-61-1"></a>ssh<span class="w"> </span>&lt;your-ssh-user&gt;@&lt;your-ssh-host&gt;<span class="w"> </span><span class="s1">'cd /path/to/bundle &amp;&amp; docker compose restart'</span>
 </span></code></pre></div>
 </li>
 </ol>
 <p><strong>Fix — backup lost (destructive)</strong></p>
 <p>If the unseal key backup is gone, the vault must be re-initialised. All secrets stored
 in the vault will be lost.</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-58-1"><a id="__codelineno-58-1" name="__codelineno-58-1" href="#__codelineno-58-1"></a>ssh<span class="w"> </span>&lt;your-ssh-user&gt;@&lt;your-ssh-host&gt;<span class="w"> </span><span class="s1">'cd /path/to/bundle &amp;&amp; docker compose down -v &amp;&amp; docker compose up -d'</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-62-1"><a id="__codelineno-62-1" name="__codelineno-62-1" href="#__codelineno-62-1"></a>ssh<span class="w"> </span>&lt;your-ssh-user&gt;@&lt;your-ssh-host&gt;<span class="w"> </span><span class="s1">'cd /path/to/bundle &amp;&amp; docker compose down -v &amp;&amp; docker compose up -d'</span>
 </span></code></pre></div>
 <p>After the stack restarts, <code>seed-secrets</code> re-initialises the vault and writes a new
 <code>OPENBAO_UNSEAL_KEY</code> to <code>.credentials</code>. Re-seed any secrets with <code>vibew secret set</code>.
@@ -3040,7 +3114,7 @@ Back up <code>.credentials</code> immediately.</p>
 </tbody>
 </table>
 <p>This lets you gate a startup script on a clean doctor run:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-59-1"><a id="__codelineno-59-1" name="__codelineno-59-1" href="#__codelineno-59-1"></a>vibew<span class="w"> </span>doctor<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>vibew<span class="w"> </span>dev
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-63-1"><a id="__codelineno-63-1" name="__codelineno-63-1" href="#__codelineno-63-1"></a>vibew<span class="w"> </span>doctor<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>vibew<span class="w"> </span>dev
 </span></code></pre></div>
 <h3 id="vibew-dev-vibew-bundle-vibew-logs"><code>vibew dev</code>, <code>vibew bundle</code>, <code>vibew logs</code><a class="headerlink" href="#vibew-dev-vibew-bundle-vibew-logs" title="Permanent link">&para;</a></h3>
 <table>
