@@ -1204,6 +1204,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#observability-stack-grafana-134-v0243" class="md-nav__link">
+    <span class="md-ellipsis">
+      Observability stack: Grafana 13.4 (v0.24.3)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#observability-stack-grafana-133-v0240" class="md-nav__link">
     <span class="md-ellipsis">
       Observability stack: Grafana 13.3 (v0.24.0)
@@ -1669,6 +1678,15 @@
   <a href="#invalid-host-rejected-with-400-compression-ignores-request-no-transform-v0240" class="md-nav__link">
     <span class="md-ellipsis">
       Invalid Host rejected with 400; compression ignores request no-transform (v0.24.0)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#observability-stack-grafana-134-v0243" class="md-nav__link">
+    <span class="md-ellipsis">
+      Observability stack: Grafana 13.4 (v0.24.3)
     </span>
   </a>
   
@@ -2144,6 +2162,14 @@ behaviours. No config change is required for either.</p>
   <code>Vary: Accept-Encoding</code>, so a cache or CDN in front of VibeWarden may now store
   separate entries per <code>Accept-Encoding</code>.</li>
 </ul>
+<hr />
+<h3 id="observability-stack-grafana-134-v0243">Observability stack: Grafana 13.4 (v0.24.3)<a class="headerlink" href="#observability-stack-grafana-134-v0243" title="Permanent link">&para;</a></h3>
+<p>The generated compose file now pins <code>grafana/grafana:13.4.0</code>, which fixes
+CVE-2026-88965. This only affects projects running the <code>observability</code> profile.
+Regenerate to pick it up. As with earlier minors, Grafana migrates the
+<code>grafana-data</code> volume forward on first start, so going back to 13.3 needs a fresh
+volume. If you call Grafana's annotations API yourself, the deprecated <code>alertId</code>
+query parameter is gone; use <code>alertUID</code>.</p>
 <hr />
 <h3 id="observability-stack-grafana-133-v0240">Observability stack: Grafana 13.3 (v0.24.0)<a class="headerlink" href="#observability-stack-grafana-133-v0240" title="Permanent link">&para;</a></h3>
 <p>The generated compose file now pins <code>grafana/grafana:13.3.2</code>, which carries eighteen
