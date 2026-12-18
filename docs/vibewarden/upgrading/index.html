@@ -1204,6 +1204,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#observability-stack-prometheus-317-v0244" class="md-nav__link">
+    <span class="md-ellipsis">
+      Observability stack: Prometheus 3.17 (v0.24.4)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#observability-stack-grafana-134-v0243" class="md-nav__link">
     <span class="md-ellipsis">
       Observability stack: Grafana 13.4 (v0.24.3)
@@ -1678,6 +1687,15 @@
   <a href="#invalid-host-rejected-with-400-compression-ignores-request-no-transform-v0240" class="md-nav__link">
     <span class="md-ellipsis">
       Invalid Host rejected with 400; compression ignores request no-transform (v0.24.0)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#observability-stack-prometheus-317-v0244" class="md-nav__link">
+    <span class="md-ellipsis">
+      Observability stack: Prometheus 3.17 (v0.24.4)
     </span>
   </a>
   
@@ -2162,6 +2180,13 @@ behaviours. No config change is required for either.</p>
   <code>Vary: Accept-Encoding</code>, so a cache or CDN in front of VibeWarden may now store
   separate entries per <code>Accept-Encoding</code>.</li>
 </ul>
+<hr />
+<h3 id="observability-stack-prometheus-317-v0244">Observability stack: Prometheus 3.17 (v0.24.4)<a class="headerlink" href="#observability-stack-prometheus-317-v0244" title="Permanent link">&para;</a></h3>
+<p>The generated compose file now pins <code>prom/prometheus:v3.17.0</code>, which fixes an
+open redirect in the Prometheus UI and ships Go and <code>golang.org/x/net</code> security
+fixes. This only affects projects running the <code>observability</code> profile.
+Regenerate to pick it up. The generated <code>prometheus.yml</code> and the container
+command are unchanged.</p>
 <hr />
 <h3 id="observability-stack-grafana-134-v0243">Observability stack: Grafana 13.4 (v0.24.3)<a class="headerlink" href="#observability-stack-grafana-134-v0243" title="Permanent link">&para;</a></h3>
 <p>The generated compose file now pins <code>grafana/grafana:13.4.0</code>, which fixes
