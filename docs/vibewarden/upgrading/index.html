@@ -1231,6 +1231,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#postgresql-17-19-v0260" class="md-nav__link">
+    <span class="md-ellipsis">
+      PostgreSQL 17 → 19 (v0.26.0)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#openbao-storage-backend-file-pebbledb-v0260" class="md-nav__link">
     <span class="md-ellipsis">
       OpenBao storage backend: file → pebbledb (v0.26.0)
@@ -1768,6 +1777,15 @@
   <a href="#rate-limit-store-container-is-now-valkey-v0250" class="md-nav__link">
     <span class="md-ellipsis">
       Rate-limit store container is now Valkey (v0.25.0)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#postgresql-17-19-v0260" class="md-nav__link">
+    <span class="md-ellipsis">
+      PostgreSQL 17 → 19 (v0.26.0)
     </span>
   </a>
   
@@ -2414,6 +2432,129 @@ regenerated file. If you kept a hand-edited compose file that still mounts
 Redis Cloud instance is unaffected — the client is unchanged <code>go-redis</code> speaking
 RESP, and no local container is generated in that case.</p>
 <hr />
+<h3 id="postgresql-17-19-v0260">PostgreSQL 17 → 19 (v0.26.0)<a class="headerlink" href="#postgresql-17-19-v0260" title="Permanent link">&para;</a></h3>
+<p>Only affects projects whose generated stack runs its own database — <code>auth.mode:
+kratos</code>, Kratos managed locally, and no <code>database.external_url</code>. If you point
+VibeWarden at your own or a managed Postgres, nothing here applies.</p>
+<p>The generated stack moves from <code>postgres:17-alpine</code> to <code>postgres:19-alpine</code>, and
+the data volume moves with it. <strong>Your existing data is not readable by the new
+image in place</strong>, for two independent reasons: every Postgres major changes the
+catalog version, and from version 18 the official image puts the cluster in
+<code>/var/lib/postgresql/&lt;major&gt;/docker</code> with the <code>VOLUME</code> one level up
+(<a href="https://github.com/docker-library/postgres/pull/1259">docker-library/postgres#1259</a>),
+so the old <code>kratos-db-data</code> volume is not even in the right place any more.</p>
+<p>So the regenerated stack carries its own upgrade path: one command, run once,
+with the stack down. Your old volume is never written to.</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>vibew<span class="w"> </span>generate<span class="w">                 </span><span class="c1"># or `vibew bundle`, then deploy the bundle</span>
+</span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w">           </span><span class="c1"># kratos-db-import stops here and tells you this</span>
+</span><span id="__span-18-3"><a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a>docker<span class="w"> </span>compose<span class="w"> </span>down
+</span><span id="__span-18-4"><a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a>docker<span class="w"> </span>compose<span class="w"> </span>--profile<span class="w"> </span>pg-upgrade<span class="w"> </span>run<span class="w"> </span>--rm<span class="w"> </span>kratos-db-export
+</span><span id="__span-18-5"><a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d
+</span></code></pre></div>
+<p>What each step does:</p>
+<ul>
+<li><code>docker compose up -d</code> brings up an empty Postgres 19 cluster on the new
+  <code>kratos-db-store</code> volume. The one-shot <code>kratos-db-import</code> service sees that
+  your data is still on 17, <strong>exits 1 and prints the command above</strong>. Kratos and
+  <code>kratos-migrate</code> wait on it, so nothing is written anywhere and no schema is
+  created on the empty cluster. This is deliberate: a stack that silently came up
+  with an empty user database would look fine and have no users.</li>
+<li><code>kratos-db-export</code> runs Postgres <strong>17</strong> (the only image that can read your data
+  directory), starts a socket-only cluster off the old volume, <code>pg_dump</code>s the
+  <code>kratos</code> database plus a per-table row-count manifest into the <code>kratos-db-dump</code>
+  volume, and stops the cluster cleanly. This is the one step that pulls an extra
+  image, and only stacks that are upgrading ever pull it.</li>
+<li>
+<p>The second <code>docker compose up -d</code> restores the dump into the new cluster in a
+  single transaction, re-counts every table against the manifest, and marks the
+  migration done. <code>kratos-migrate</code> then runs and finds nothing to apply, and your
+  existing identities log in with their existing passwords.</p>
+<p>Before it touches anything, <code>kratos-db-import</code> waits for the new server to
+accept connections — up to <strong>120 seconds</strong>, after which it exits 1 having
+written nothing. On a slow host (a cold <code>initdb</code>, a loaded machine) raise the
+bound with <code>VIBEWARDEN_PG_WAIT_SECONDS</code>, set in the environment of the
+<code>docker compose up</code> that runs the import:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="nv">VIBEWARDEN_PG_WAIT_SECONDS</span><span class="o">=</span><span class="m">300</span><span class="w"> </span>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d
+</span></code></pre></div>
+<p>If it does time out, nothing is lost: your pre-upgrade data is still in
+<code>kratos-db-data</code>, the export is still in <code>kratos-db-dump</code>, and bringing the
+stack up again retries the restore. Check <code>docker compose logs kratos-db</code>
+first — a server that never accepts connections at all is a different
+problem, and a longer wait will not fix it.</p>
+</li>
+</ul>
+<p>Check it went through:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>logs<span class="w"> </span>kratos-db-import<span class="w">   </span><span class="c1"># "restore complete", "row counts match"</span>
+</span></code></pre></div>
+<p><strong>Three volumes exist afterwards.</strong> <code>kratos-db-store</code> holds the live cluster.
+<code>kratos-db-dump</code> holds the dump and the markers. <code>kratos-db-data</code> is <strong>kept, not
+deleted</strong>: it is still a bootable Postgres 17 cluster and is your only
+pre-upgrade copy. Leave it until you have confirmed a user can log in, then
+remove the two you no longer need:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-21-1"><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>docker<span class="w"> </span>volume<span class="w"> </span>rm<span class="w"> </span>&lt;project&gt;_kratos-db-dump<span class="w"> </span>&lt;project&gt;_kratos-db-data
+</span></code></pre></div>
+<p>On a fresh stack, <code>kratos-db-data</code> and <code>kratos-db-dump</code> are created empty and can
+be removed right away.</p>
+<div class="admonition danger">
+<p class="admonition-title"><code>docker compose down -v</code> deletes your only pre-upgrade copy</p>
+<p>As with the TLS certificates, <code>down -v</code> (and <code>vibew down -v</code>) removes every
+volume in the project, including <code>kratos-db-data</code>. Do not run it on a stack
+you have just upgraded until you are satisfied with the new cluster.</p>
+</div>
+<p><strong>Rolling back.</strong> The old volume is untouched, so a rollback is "put the old tag
+and the old mount back": reinstall the previous VibeWarden release, regenerate,
+and the compose file pins <code>postgres:17-alpine</code> with
+<code>kratos-db-data:/var/lib/postgresql/data</code> again. Anything written <em>after</em> the
+upgrade stays in <code>kratos-db-store</code> and is not carried back.</p>
+<div class="admonition warning">
+<p class="admonition-title">If you roll back, use the stack, and then upgrade again</p>
+<p>The markers in <code>kratos-db-dump</code> make both one-shot services no-ops, so the
+second upgrade would restore the <em>original</em> dump and silently drop whatever
+the rollback-era stack wrote. Remove <code>&lt;project&gt;_kratos-db-dump</code> and
+<code>&lt;project&gt;_kratos-db-store</code> before upgrading a second time.</p>
+</div>
+<p><strong>Skipping a major.</strong> <code>kratos-db-export</code> ships exactly one old major — the one
+the previous release pinned. If your data is on anything else it refuses to run
+and says which major it found, rather than reading a data directory its binaries
+do not understand. Your old volume stays bootable by its own major, so the way
+out is to step through releases one at a time. Upgrade through this release
+rather than past it.</p>
+<p>Other things the upgrade refuses to do, each with the reason printed:</p>
+<table>
+<thead>
+<tr>
+<th>Refusal</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>postmaster.pid</code> is present in the old volume</td>
+<td>Another container may still be running on that data directory, and two postmasters on one directory corrupt it. Run <code>docker compose down</code> first. If the old stack crashed and you are sure nothing holds the volume, re-run the export with the override passed into the container: <code>docker compose --profile pg-upgrade run --rm -e VIBEWARDEN_PG_FORCE_EXPORT=1 kratos-db-export</code>.</td>
+</tr>
+<tr>
+<td>Databases other than <code>kratos</code> exist on the old cluster</td>
+<td>You created them by hand; the upgrade moves only the database VibeWarden owns. Dump them yourself first.</td>
+</tr>
+<tr>
+<td><code>standard_conforming_strings</code> is off</td>
+<td>PostgreSQL 19 refuses to load a pre-19 dump taken with it off, so the export stops before producing one you could not restore.</td>
+</tr>
+<tr>
+<td>The new database already holds tables</td>
+<td>Restoring over live data is the only irreversible step in this flow, so it is refused rather than guessed at.</td>
+</tr>
+<tr>
+<td>The new server did not accept connections in time</td>
+<td><code>kratos-db-import</code> waits <code>VIBEWARDEN_PG_WAIT_SECONDS</code> (default 120) for the new cluster and then exits 1 without writing anything, rather than failing mid-restore. Read <code>docker compose logs kratos-db</code> for the real cause; if the host is simply slow, <code>VIBEWARDEN_PG_WAIT_SECONDS=300 docker compose up -d</code> raises the bound (the generated compose file passes the variable through to the import container).</td>
+</tr>
+</tbody>
+</table>
+<p>The dev stack in the VibeWarden repo itself (<code>docker-compose.yml</code> at the repo
+root) carries none of this: its data is disposable. If a pre-existing
+<code>postgres_data</code> volume makes the container exit with "database files are
+incompatible", clear it with <code>docker compose down -v</code>.</p>
+<hr />
 <h3 id="openbao-storage-backend-file-pebbledb-v0260">OpenBao storage backend: <code>file</code> → <code>pebbledb</code> (v0.26.0)<a class="headerlink" href="#openbao-storage-backend-file-pebbledb-v0260" title="Permanent link">&para;</a></h3>
 <p>Only affects projects with <code>secrets.store: openbao</code> <strong>and</strong> <code>profile: prod</code> —
 that is, the ones whose generated stack runs OpenBao in server mode with a
@@ -2433,16 +2574,16 @@ behind <code>condition: service_completed_successfully</code> so the server neve
 a half-migrated store. The copy happens below the encryption barrier, so <strong>your
 existing unseal key and root token stay valid</strong> — nothing in <code>.credentials</code>
 changes.</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>vibew<span class="w"> </span>generate
-</span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d
-</span><span id="__span-18-3"><a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a>docker<span class="w"> </span>compose<span class="w"> </span>logs<span class="w"> </span>openbao-init<span class="w">   </span><span class="c1"># "All of the keys have been migrated."</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>vibew<span class="w"> </span>generate
+</span><span id="__span-22-2"><a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d
+</span><span id="__span-22-3"><a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a>docker<span class="w"> </span>compose<span class="w"> </span>logs<span class="w"> </span>openbao-init<span class="w">   </span><span class="c1"># "All of the keys have been migrated."</span>
 </span></code></pre></div>
 <p>Two volumes are involved afterwards. <code>openbao-store</code> holds the live pebbledb
 database. The old <code>openbao-data</code> volume is <strong>kept, not deleted</strong>: after the
 migration it is your only copy of the pre-migration data, so it is the rollback
 path. Leave it in place until you have confirmed <code>vibew secret get</code> works, then
 remove it if you want the space back:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>docker<span class="w"> </span>volume<span class="w"> </span>rm<span class="w"> </span>&lt;project&gt;_openbao-data
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>docker<span class="w"> </span>volume<span class="w"> </span>rm<span class="w"> </span>&lt;project&gt;_openbao-data
 </span></code></pre></div>
 <p>On a fresh stack <code>openbao-data</code> is created empty and can be removed right away.</p>
 <div class="admonition warning">
@@ -2580,27 +2721,27 @@ keys, which is what mainstream providers issue.</p>
 OpenTelemetry as the unified telemetry foundation.</p>
 <p><strong>Automatic migration:</strong> VibeWarden auto-migrates <code>metrics:</code> settings to <code>telemetry:</code>
 at startup and logs a deprecation warning:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>[WARN] config: "metrics" block is deprecated and will be removed in the next major version. Migrate to "telemetry:". See https://vibewarden.dev/docs/upgrading#metrics-telemetry
+<div class="language-text highlight"><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>[WARN] config: "metrics" block is deprecated and will be removed in the next major version. Migrate to "telemetry:". See https://vibewarden.dev/docs/upgrading#metrics-telemetry
 </span></code></pre></div>
 <p><strong>Manual migration:</strong> Update <code>vibewarden.yaml</code> before the next major release:</p>
 <div class="tabbed-set tabbed-alternate" data-tabs="1:2"><input checked="checked" id="__tabbed_1_1" name="__tabbed_1" type="radio" /><input id="__tabbed_1_2" name="__tabbed_1" type="radio" /><div class="tabbed-labels"><label for="__tabbed_1_1">Before (deprecated)</label><label for="__tabbed_1_2">After (current)</label></div>
 <div class="tabbed-content">
 <div class="tabbed-block">
-<div class="language-yaml highlight"><pre><span></span><code><span id="__span-21-1"><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="nt">metrics</span><span class="p">:</span>
-</span><span id="__span-21-2"><a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="w">  </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
-</span><span id="__span-21-3"><a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a><span class="w">  </span><span class="nt">path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/_vibewarden/metrics</span>
-</span><span id="__span-21-4"><a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a><span class="w">  </span><span class="nt">labels</span><span class="p">:</span>
-</span><span id="__span-21-5"><a id="__codelineno-21-5" name="__codelineno-21-5" href="#__codelineno-21-5"></a><span class="w">    </span><span class="nt">app</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my-api</span>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="nt">metrics</span><span class="p">:</span>
+</span><span id="__span-25-2"><a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a><span class="w">  </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</span><span id="__span-25-3"><a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a><span class="w">  </span><span class="nt">path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/_vibewarden/metrics</span>
+</span><span id="__span-25-4"><a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a><span class="w">  </span><span class="nt">labels</span><span class="p">:</span>
+</span><span id="__span-25-5"><a id="__codelineno-25-5" name="__codelineno-25-5" href="#__codelineno-25-5"></a><span class="w">    </span><span class="nt">app</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my-api</span>
 </span></code></pre></div>
 </div>
 <div class="tabbed-block">
-<div class="language-yaml highlight"><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="nt">telemetry</span><span class="p">:</span>
-</span><span id="__span-22-2"><a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="w">  </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
-</span><span id="__span-22-3"><a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a><span class="w">  </span><span class="nt">prometheus</span><span class="p">:</span>
-</span><span id="__span-22-4"><a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a><span class="w">    </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
-</span><span id="__span-22-5"><a id="__codelineno-22-5" name="__codelineno-22-5" href="#__codelineno-22-5"></a><span class="w">    </span><span class="nt">path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/_vibewarden/metrics</span>
-</span><span id="__span-22-6"><a id="__codelineno-22-6" name="__codelineno-22-6" href="#__codelineno-22-6"></a><span class="w">  </span><span class="nt">labels</span><span class="p">:</span>
-</span><span id="__span-22-7"><a id="__codelineno-22-7" name="__codelineno-22-7" href="#__codelineno-22-7"></a><span class="w">    </span><span class="nt">app</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my-api</span>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="nt">telemetry</span><span class="p">:</span>
+</span><span id="__span-26-2"><a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a><span class="w">  </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</span><span id="__span-26-3"><a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a><span class="w">  </span><span class="nt">prometheus</span><span class="p">:</span>
+</span><span id="__span-26-4"><a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a><span class="w">    </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</span><span id="__span-26-5"><a id="__codelineno-26-5" name="__codelineno-26-5" href="#__codelineno-26-5"></a><span class="w">    </span><span class="nt">path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/_vibewarden/metrics</span>
+</span><span id="__span-26-6"><a id="__codelineno-26-6" name="__codelineno-26-6" href="#__codelineno-26-6"></a><span class="w">  </span><span class="nt">labels</span><span class="p">:</span>
+</span><span id="__span-26-7"><a id="__codelineno-26-7" name="__codelineno-26-7" href="#__codelineno-26-7"></a><span class="w">    </span><span class="nt">app</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my-api</span>
 </span></code></pre></div>
 </div>
 </div>
@@ -2613,13 +2754,13 @@ at startup and logs a deprecation warning:</p>
 <li>
 <p><strong>Read the release notes</strong> for every version between your current version and the
    target. Look for entries marked <strong>Breaking</strong> or <strong>Deprecated</strong>.</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>./vibew<span class="w"> </span>version<span class="w">   </span><span class="c1"># note your current version</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a>./vibew<span class="w"> </span>version<span class="w">   </span><span class="c1"># note your current version</span>
 </span></code></pre></div>
 <p>Release notes: <a href="https://github.com/vibewarden/vibewarden/releases">github.com/vibewarden/vibewarden/releases</a></p>
 </li>
 <li>
 <p><strong>Back up your config</strong> (if you keep <code>vibewarden.yaml</code> outside version control):</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>cp<span class="w"> </span>vibewarden.yaml<span class="w"> </span>vibewarden.yaml.bak
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-28-1"><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a>cp<span class="w"> </span>vibewarden.yaml<span class="w"> </span>vibewarden.yaml.bak
 </span></code></pre></div>
 </li>
 <li>
@@ -2628,21 +2769,21 @@ at startup and logs a deprecation warning:</p>
 </li>
 <li>
 <p><strong>Validate the updated config:</strong></p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>./vibew<span class="w"> </span>validate
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-29-1"><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a>./vibew<span class="w"> </span>validate
 </span></code></pre></div>
 <p>Fix any reported errors before proceeding.</p>
 </li>
 <li>
 <p><strong>Restart the stack:</strong></p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a>./vibew<span class="w"> </span>dev<span class="w">       </span><span class="c1"># development</span>
-</span><span id="__span-26-2"><a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a><span class="c1"># or</span>
-</span><span id="__span-26-3"><a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>vibewarden<span class="w">   </span><span class="c1"># production</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-30-1"><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a>./vibew<span class="w"> </span>dev<span class="w">       </span><span class="c1"># development</span>
+</span><span id="__span-30-2"><a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a><span class="c1"># or</span>
+</span><span id="__span-30-3"><a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>vibewarden<span class="w">   </span><span class="c1"># production</span>
 </span></code></pre></div>
 </li>
 <li>
 <p><strong>Verify:</strong></p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a>./vibew<span class="w"> </span>version
-</span><span id="__span-27-2"><a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a>./vibew<span class="w"> </span>doctor
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-31-1"><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a>./vibew<span class="w"> </span>version
+</span><span id="__span-31-2"><a id="__codelineno-31-2" name="__codelineno-31-2" href="#__codelineno-31-2"></a>./vibew<span class="w"> </span>doctor
 </span></code></pre></div>
 <p><code>vibew doctor</code> runs a full health check and surfaces any post-upgrade issues.</p>
 </li>
@@ -2650,7 +2791,7 @@ at startup and logs a deprecation warning:</p>
 <hr />
 <h2 id="rolling-back">Rolling back<a class="headerlink" href="#rolling-back" title="Permanent link">&para;</a></h2>
 <p>If an upgrade causes an unexpected issue, roll back by installing the previous version explicitly:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-28-1"><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a>vibew<span class="w"> </span>upgrade<span class="w"> </span>vX.Y.Z-previous
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-32-1"><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a>vibew<span class="w"> </span>upgrade<span class="w"> </span>vX.Y.Z-previous
 </span></code></pre></div>
 <p>This installs the specified version immediately. No uninstall step is needed.</p>
 <div class="admonition tip">

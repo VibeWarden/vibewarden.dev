@@ -1220,6 +1220,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#postgresql-major-upgrade-services" class="md-nav__link">
+    <span class="md-ellipsis">
+      PostgreSQL Major Upgrade Services
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#observability-profile" class="md-nav__link">
     <span class="md-ellipsis">
       Observability Profile
@@ -1365,18 +1374,50 @@ when <code>store: openbao</code> is set explicitly.</p>
 prod profile: <code>bao operator migrate</code> is an offline operation and the server must not start
 on a half-migrated or root-owned store.</p>
 <hr />
+<h2 id="postgresql-major-upgrade-services">PostgreSQL Major Upgrade Services<a class="headerlink" href="#postgresql-major-upgrade-services" title="Permanent link">&para;</a></h2>
+<p><strong>Source</strong>: ADR-120 | <strong>Date</strong>: 2026-12-19 | <strong>Issue</strong>: #1656</p>
+<p>When the generated stack owns its database, the template emits two one-shot services
+alongside <code>kratos-db</code> and writes the two scripts they bind-mount into <code>&lt;bundle&gt;/postgres/</code>
+(mode <code>0755</code>):</p>
+<ul>
+<li><strong>kratos-db-import</strong> — always present, runs the <em>live</em> image so it costs no extra pull.
+  On a fresh stack it exits 0. On a stack whose data is still on the previous major it
+  either restores the export or exits 1 with the exact command to run.
+  <code>kratos-migrate</code> depends on it with <code>service_completed_successfully</code>, which is what keeps
+  Kratos from creating its schema in the empty new cluster.</li>
+<li><strong>kratos-db-export</strong> — <code>profiles: [pg-upgrade]</code>, runs the <em>previous</em> major's image
+  (<code># vibewarden-legacy-pin</code>, the only sanctioned second tag for one image name), run by
+  hand with <code>docker compose --profile pg-upgrade run --rm kratos-db-export</code>. Behind a
+  profile so that a fresh stack never pulls ~291 MB of an old Postgres for a container that
+  exits immediately.</li>
+</ul>
+<p><code>kratos-db</code> mounts <code>kratos-db-store:/var/lib/postgresql</code>, not
+<code>.../postgresql/data</code>: the 18+ images moved <code>PGDATA</code> to <code>/var/lib/postgresql/&lt;major&gt;/docker</code>
+and the <code>VOLUME</code> one level up, which also means future majors share this volume.
+<code>kratos-db-data</code> stays declared and mounted into the two one-shots — on an upgraded stack it
+is the only pre-migration copy — and is never deleted by VibeWarden.</p>
+<div class="language-go highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1">// NeedsPostgresUpgradeScripts gates &lt;bundle&gt;/postgres/{export,import}.sh. It is</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="c1">// exactly the condition kratos-db itself renders under, so the scripts never</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="c1">// ship without a database to upgrade (ADR-120).</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="kd">func</span><span class="w"> </span><span class="nx">NeedsPostgresUpgradeScripts</span><span class="p">(</span><span class="nx">cfg</span><span class="w"> </span><span class="o">*</span><span class="nx">config</span><span class="p">.</span><span class="nx">Config</span><span class="p">)</span><span class="w"> </span><span class="kt">bool</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="nx">cfg</span><span class="p">.</span><span class="nx">Auth</span><span class="p">.</span><span class="nx">Mode</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="nx">config</span><span class="p">.</span><span class="nx">AuthModeKratos</span><span class="w"> </span><span class="o">&amp;&amp;</span>
+</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">        </span><span class="o">!</span><span class="nx">cfg</span><span class="p">.</span><span class="nx">Kratos</span><span class="p">.</span><span class="nx">External</span><span class="w"> </span><span class="o">&amp;&amp;</span>
+</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">        </span><span class="nx">cfg</span><span class="p">.</span><span class="nx">Database</span><span class="p">.</span><span class="nx">ExternalURL</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s">""</span>
+</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="p">}</span>
+</span></code></pre></div>
+<hr />
 <h2 id="observability-profile">Observability Profile<a class="headerlink" href="#observability-profile" title="Permanent link">&para;</a></h2>
 <p><strong>Source</strong>: ADR-008 | <strong>Date</strong>: 2026-03-28 | <strong>Issue</strong>: #282</p>
 <p>The observability stack (Prometheus, Grafana, Loki, Promtail) is generated from templates.
 An <code>observability</code> config section in <code>vibewarden.yaml</code> controls what is generated.</p>
 <h4 id="config_1">Config<a class="headerlink" href="#config_1" title="Permanent link">&para;</a></h4>
-<div class="language-go highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kd">type</span><span class="w"> </span><span class="nx">ObservabilityConfig</span><span class="w"> </span><span class="kd">struct</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">    </span><span class="nx">Enabled</span><span class="w">        </span><span class="kt">bool</span><span class="w"> </span><span class="s">`mapstructure:"enabled"`</span>
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">    </span><span class="nx">GrafanaPort</span><span class="w">    </span><span class="kt">int</span><span class="w">  </span><span class="s">`mapstructure:"grafana_port"`</span><span class="w">    </span><span class="c1">// default 3001</span>
-</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">    </span><span class="nx">PrometheusPort</span><span class="w"> </span><span class="kt">int</span><span class="w">  </span><span class="s">`mapstructure:"prometheus_port"`</span><span class="w"> </span><span class="c1">// default 9090</span>
-</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">    </span><span class="nx">LokiPort</span><span class="w">       </span><span class="kt">int</span><span class="w">  </span><span class="s">`mapstructure:"loki_port"`</span><span class="w">       </span><span class="c1">// default 3100</span>
-</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">    </span><span class="nx">RetentionDays</span><span class="w">  </span><span class="kt">int</span><span class="w">  </span><span class="s">`mapstructure:"retention_days"`</span><span class="w">  </span><span class="c1">// default 7</span>
-</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="p">}</span>
+<div class="language-go highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kd">type</span><span class="w"> </span><span class="nx">ObservabilityConfig</span><span class="w"> </span><span class="kd">struct</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">    </span><span class="nx">Enabled</span><span class="w">        </span><span class="kt">bool</span><span class="w"> </span><span class="s">`mapstructure:"enabled"`</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="nx">GrafanaPort</span><span class="w">    </span><span class="kt">int</span><span class="w">  </span><span class="s">`mapstructure:"grafana_port"`</span><span class="w">    </span><span class="c1">// default 3001</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">    </span><span class="nx">PrometheusPort</span><span class="w"> </span><span class="kt">int</span><span class="w">  </span><span class="s">`mapstructure:"prometheus_port"`</span><span class="w"> </span><span class="c1">// default 9090</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">    </span><span class="nx">LokiPort</span><span class="w">       </span><span class="kt">int</span><span class="w">  </span><span class="s">`mapstructure:"loki_port"`</span><span class="w">       </span><span class="c1">// default 3100</span>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">    </span><span class="nx">RetentionDays</span><span class="w">  </span><span class="kt">int</span><span class="w">  </span><span class="s">`mapstructure:"retention_days"`</span><span class="w">  </span><span class="c1">// default 7</span>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="p">}</span>
 </span></code></pre></div>
 <h4 id="services-placed-under-observability-docker-compose-profile">Services placed under <code>observability</code> Docker Compose profile<a class="headerlink" href="#services-placed-under-observability-docker-compose-profile" title="Permanent link">&para;</a></h4>
 <ul>
@@ -1387,15 +1428,15 @@ An <code>observability</code> config section in <code>vibewarden.yaml</code> con
 </ul>
 <p>Start with: <code>COMPOSE_PROFILES=observability docker compose up</code></p>
 <h4 id="generated-file-layout-when-enabled">Generated file layout (when enabled)<a class="headerlink" href="#generated-file-layout-when-enabled" title="Permanent link">&para;</a></h4>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>.vibewarden/generated/
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>  observability/
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>    prometheus/prometheus.yml
-</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    grafana/provisioning/datasources/datasources.yml
-</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    grafana/provisioning/dashboards/dashboards.yml
-</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>    grafana/dashboards/vibewarden.json
-</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>    loki/loki-config.yml
-</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>    promtail/promtail-config.yml
-</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>    otel-collector/config.yaml   (added by ADR-016)
+<div class="language-text highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>.vibewarden/generated/
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>  observability/
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>    prometheus/prometheus.yml
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>    grafana/provisioning/datasources/datasources.yml
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>    grafana/provisioning/dashboards/dashboards.yml
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>    grafana/dashboards/vibewarden.json
+</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>    loki/loki-config.yml
+</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>    promtail/promtail-config.yml
+</span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>    otel-collector/config.yaml   (added by ADR-016)
 </span></code></pre></div>
 <h4 id="license-note-for-docker-images">License note for Docker images<a class="headerlink" href="#license-note-for-docker-images" title="Permanent link">&para;</a></h4>
 <p>Grafana and Loki are AGPL 3.0 licensed. Since VibeWarden does not embed or link against

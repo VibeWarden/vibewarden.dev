@@ -2858,6 +2858,14 @@ stack is running.</p>
 <td><code>vibew logs kratos-migrate</code> — read the real cause, then run <code>vibew generate</code> and restart</td>
 </tr>
 <tr>
+<td><code>kratos-migrate</code> never ran, and <code>kratos-db-import</code> exited 1 saying the data is still on major 17</td>
+<td>The upgrade guard (v0.26.0+) found a pre-upgrade Postgres volume and no export, so it held the stack off the empty new cluster. Nothing was written. Run the one-shot export: <a href="../upgrading/#postgresql-17-19-v0260">PostgreSQL 17 → 19</a></td>
+</tr>
+<tr>
+<td><code>kratos-migrate</code> never ran, and <code>kratos-db-import</code> exited 1 saying the server "did not accept connections within <em>N</em>s"</td>
+<td>A different case: the export exists, but <code>kratos-db</code> never accepted connections inside the wait. Re-running the export does not help. <code>vibew logs kratos-db --tail 100</code> for the real cause; if the host is merely slow, raise the bound with <code>VIBEWARDEN_PG_WAIT_SECONDS=300 vibew dev</code></td>
+</tr>
+<tr>
 <td>Insufficient memory</td>
 <td>Docker Desktop defaults to 2 GB RAM; increase to at least 4 GB in Docker Desktop → Settings → Resources</td>
 </tr>
