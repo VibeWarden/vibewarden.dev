@@ -1447,6 +1447,17 @@ request:</p>
 <p>If the upgrade request fails auth, VibeWarden returns <code>401 Unauthorized</code> and
 the WebSocket connection is never opened. The upstream application never sees
 the request.</p>
+<p>The <code>401</code> is specific to upgrade requests. In Kratos mode a <em>normal</em>
+unauthenticated request is redirected to <code>auth.login_url</code> (<code>302</code>) so a browser
+navigation lands on the login page, but the browser <code>WebSocket</code> constructor
+never follows a redirect: it fails the connection with an opaque error that
+carries no status, which the app cannot tell apart from the server being down.
+So an unauthenticated upgrade gets the plain <code>401</code> instead, with no <code>Location</code>
+header (#1521).</p>
+<p>On a successful check the upgrade request carries the same identity headers to
+your app as any other request: <code>X-User-Id</code>, <code>X-User-Email</code>, <code>X-User-Verified</code>
+and <code>X-User-Role</code>. Any <code>X-User-*</code> header the client sent itself is stripped
+first.</p>
 <h3 id="rate-limiting">Rate limiting<a class="headerlink" href="#rate-limiting" title="Permanent link">&para;</a></h3>
 <p>Rate limiting applies to the upgrade request, not to individual WebSocket
 frames. Each new WebSocket connection consumes one token from the per-IP
@@ -1457,14 +1468,36 @@ connection will not be rate limited on those messages. Rate limiting
 remains effective at preventing a flood of new connection attempts.</p>
 <hr />
 <h2 id="timeouts">Timeouts<a class="headerlink" href="#timeouts" title="Permanent link">&para;</a></h2>
-<p>HTTP request timeouts configured in VibeWarden do <strong>not</strong> apply to established
-WebSocket connections. Caddy keeps the connection alive until either side
-closes it or a network error occurs. Your application controls the connection
-lifetime.</p>
-<p>The read/write timeout applies only to the upgrade handshake itself (the
-initial HTTP round-trip). If your app needs idle timeouts on WebSocket
-connections, implement them in the application layer (e.g. send periodic
-pings and close on missed pongs).</p>
+<p>Nothing in VibeWarden bounds the lifetime of an established WebSocket
+connection. Caddy keeps it alive until either side closes it or a network error
+occurs; your application controls the lifetime.</p>
+<p>That holds because VibeWarden explicitly excludes upgrade requests from the
+settings that would otherwise cut the connection:</p>
+<ul>
+<li><code>resilience.timeout</code> (default <code>30s</code>) is <strong>not</strong> applied to an upgrade request.
+  It bounds how long the upstream may take to <em>respond</em>, and an upgrade's
+  response arrives immediately — but the handler stays blocked in the tunnel for
+  the whole life of the connection, and Caddy closes the upstream connection as
+  soon as the request context is done.</li>
+<li><code>resilience.retry</code> is <strong>not</strong> applied either. A handshake cannot be replayed,
+  and the retry middleware buffers the whole response, which an upgrade never
+  produces.</li>
+<li><code>server.read_timeout</code> / <code>server.write_timeout</code> apply only to the upgrade
+  handshake itself (the initial HTTP round-trip). Go clears the listener
+  deadlines when the connection is hijacked, so they do not reach the tunnel.</li>
+</ul>
+<div class="admonition warning">
+<p class="admonition-title">Behaviour fixed in #1521</p>
+<p>Earlier releases applied <code>resilience.timeout</code> to upgrade requests too, so on
+a default install <strong>every WebSocket connection was torn down after 30
+seconds</strong> and the app saw an unexplained disconnect. If you worked around
+that by setting <code>resilience.timeout: "0"</code>, you can put it back: the default
+is correct again, and leaving it off costs you the 504 on a genuinely hung
+upstream. See
+<a href="https://github.com/vibewarden/vibewarden/blob/main/decisions/adr-118-websocket-upgrade-transparency.md">ADR-118</a>.</p>
+</div>
+<p>If your app needs idle timeouts on WebSocket connections, implement them in the
+application layer (e.g. send periodic pings and close on missed pongs).</p>
 <hr />
 <h2 id="example-config">Example config<a class="headerlink" href="#example-config" title="Permanent link">&para;</a></h2>
 <p>No special configuration is needed. A standard reverse-proxy setup works:</p>
@@ -1498,12 +1531,21 @@ circuit breaker, timeout) forwards <code>Flush()</code> and exposes the writer u
 through <code>Unwrap()</code>, so a flush survives the whole chain. Before this was fixed
 (#1526) the wrappers hid <code>http.Flusher</code> and clients received nothing until the
 connection closed.</p>
+<p>The same <code>Unwrap()</code> chain is what lets a WebSocket upgrade hijack the raw
+connection: the proxy reaches both the flusher and the hijacker through
+<code>http.ResponseController</code>. A wrapper that buffers the response by design cannot
+expose either, so the handler in front of it skips the request classes it cannot
+serve — which is why <code>resilience.retry</code> is not applied to an upgrade (#1521).</p>
 <p>What your app must do:</p>
 <ul>
 <li>Set <code>Content-Type: text/event-stream</code> (SSE) and do not set <code>Content-Length</code>.</li>
 <li>Flush after each event. Most frameworks buffer until you ask them not to.</li>
 </ul>
 <h3 id="settings-that-still-buffer-or-cut-a-stream">Settings that still buffer or cut a stream<a class="headerlink" href="#settings-that-still-buffer-or-cut-a-stream" title="Permanent link">&para;</a></h3>
+<p>These apply to streaming <strong>HTTP responses</strong> (SSE, chunked output), not to
+WebSocket connections: an upgrade request is excluded from <code>resilience.timeout</code>
+and <code>resilience.retry</code>, and the listener deadlines are cleared when the
+connection is hijacked. See <a href="#timeouts">Timeouts</a> above.</p>
 <table>
 <thead>
 <tr>
@@ -1534,8 +1576,8 @@ connection closed.</p>
 </tr>
 </tbody>
 </table>
-<p>Timeouts, auth, and rate limiting otherwise behave exactly as for a normal
-request: they are evaluated once, before the first byte is written.</p>
+<p>Auth and rate limiting otherwise behave exactly as for a normal request: they
+are evaluated once, before the first byte is written.</p>
 <hr />
 <h2 id="structured-log-events">Structured log events<a class="headerlink" href="#structured-log-events" title="Permanent link">&para;</a></h2>
 <p>The upgrade request is logged like any other HTTP request
@@ -1560,7 +1602,7 @@ A failed upgrade due to rate limiting is logged as
 </tr>
 <tr>
 <td>Authentication</td>
-<td>Checked on the upgrade request; deny = <code>401</code>, connection never opened</td>
+<td>Checked on the upgrade request; deny = plain <code>401</code> with no <code>Location</code>, connection never opened. <code>X-User-Id</code> / <code>X-User-Email</code> / <code>X-User-Verified</code> / <code>X-User-Role</code> are injected on success</td>
 </tr>
 <tr>
 <td>Rate limiting</td>
@@ -1568,7 +1610,7 @@ A failed upgrade due to rate limiting is logged as
 </tr>
 <tr>
 <td>Timeouts</td>
-<td>Not applied to established connections; only to the upgrade handshake</td>
+<td><code>resilience.timeout</code> and <code>resilience.retry</code> are not applied to an upgrade request at all; the listener deadlines are cleared on hijack, so nothing in the sidecar bounds an established connection</td>
 </tr>
 <tr>
 <td>Frame inspection</td>
@@ -1580,7 +1622,7 @@ A failed upgrade due to rate limiting is logged as
 </tr>
 <tr>
 <td>Config changes needed</td>
-<td>None (raise or disable <code>resilience.timeout</code> and <code>server.write_timeout</code> for long-lived streams)</td>
+<td>None for WebSockets. For long-lived <strong>SSE</strong> streams, raise or disable <code>resilience.timeout</code> and <code>server.write_timeout</code></td>
 </tr>
 </tbody>
 </table>

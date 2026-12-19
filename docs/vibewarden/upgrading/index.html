@@ -1204,6 +1204,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#websocket-upgrades-no-30-second-cut-off-401-instead-of-302-unreleased" class="md-nav__link">
+    <span class="md-ellipsis">
+      WebSocket upgrades: no 30-second cut-off, 401 instead of 302 (unreleased)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-sidecar-image-runs-as-uid-10001-not-root-unreleased" class="md-nav__link">
     <span class="md-ellipsis">
       The sidecar image runs as uid 10001, not root (unreleased)
@@ -1723,6 +1732,15 @@
   <a href="#invalid-host-rejected-with-400-compression-ignores-request-no-transform-v0240" class="md-nav__link">
     <span class="md-ellipsis">
       Invalid Host rejected with 400; compression ignores request no-transform (v0.24.0)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#websocket-upgrades-no-30-second-cut-off-401-instead-of-302-unreleased" class="md-nav__link">
+    <span class="md-ellipsis">
+      WebSocket upgrades: no 30-second cut-off, 401 instead of 302 (unreleased)
     </span>
   </a>
   
@@ -2252,6 +2270,27 @@ behaviours. No config change is required for either.</p>
   <code>Vary: Accept-Encoding</code>, so a cache or CDN in front of VibeWarden may now store
   separate entries per <code>Accept-Encoding</code>.</li>
 </ul>
+<hr />
+<h3 id="websocket-upgrades-no-30-second-cut-off-401-instead-of-302-unreleased">WebSocket upgrades: no 30-second cut-off, <code>401</code> instead of <code>302</code> (unreleased)<a class="headerlink" href="#websocket-upgrades-no-30-second-cut-off-401-instead-of-302-unreleased" title="Permanent link">&para;</a></h3>
+<p>Three behaviour changes on the WebSocket upgrade path. No config change is
+required; one of them may let you remove a workaround.</p>
+<ul>
+<li><strong><code>resilience.timeout</code> (default <code>30s</code>) is no longer applied to an upgrade
+  request.</strong> Until now it was, so on a default install every WebSocket
+  connection was closed after 30 seconds. If you worked around that with
+  <code>resilience.timeout: "0"</code>, put the default back — leaving it off also removes
+  the <code>504</code> on a genuinely hung upstream for ordinary requests.</li>
+<li><strong><code>resilience.retry</code> is no longer applied to an upgrade request.</strong> With retry
+  enabled an upgrade used to receive a <code>101</code> with no tunnel behind it and the
+  client hung forever. Retry still never applies to a handshake (it cannot be
+  replayed), but the connection now works instead of hanging.</li>
+<li><strong>In Kratos mode an unauthenticated upgrade gets a plain <code>401</code>, not a <code>302</code> to
+  <code>auth.login_url</code>.</strong> Ordinary requests still redirect. If any client read the
+  <code>Location</code> header of that redirect it will no longer find one; a browser
+  <code>WebSocket</code> never exposed it in the first place. Handle <code>401</code> on the
+  connection-failure path and send the user to the login page yourself.</li>
+</ul>
+<p>See <a href="../websockets/">WebSockets and streaming</a> and ADR-118.</p>
 <hr />
 <h3 id="the-sidecar-image-runs-as-uid-10001-not-root-unreleased">The sidecar image runs as uid 10001, not root (unreleased)<a class="headerlink" href="#the-sidecar-image-runs-as-uid-10001-not-root-unreleased" title="Permanent link">&para;</a></h3>
 <p><code>ghcr.io/vibewarden/vibewarden</code> used to run its entrypoint as root. It now runs

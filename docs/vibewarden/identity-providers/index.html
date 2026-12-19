@@ -2298,7 +2298,10 @@ value as <code>X-User-Id</code>.</p>
   <code>X-User-Id</code> as "anonymous", not as an error.</li>
 </ul>
 <p>On protected paths, a request that reaches your app has always been validated:
-an unauthenticated request is redirected to the login URL and never forwarded.</p>
+an unauthenticated request is redirected to the login URL and never forwarded.
+The one exception is a protocol-upgrade request (a WebSocket handshake), which
+gets a plain <code>401</code> instead, because a <code>WebSocket</code> constructor cannot follow a
+redirect. See <a href="../websockets/#authentication">WebSockets</a>.</p>
 <p><code>auth.role_paths</code> enforcement happens in the sidecar — a role mismatch returns
 403 before the request reaches your app. <code>X-User-Role</code> is set regardless of
 whether <code>role_paths</code> is configured, so per-route checks in your app work with
