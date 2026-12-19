@@ -1707,12 +1707,15 @@
 </tr>
 <tr>
 <td><code>redis</code></td>
-<td>Redis server</td>
+<td>RESP server</td>
 <td>Preserved</td>
 <td>Shared</td>
 </tr>
 </tbody>
 </table>
+<p>The <code>redis</code> store speaks the RESP protocol, so it works against Redis, Valkey and
+any RESP-compatible managed service. The store name and the <code>rate_limit.redis.*</code>
+config keys name the protocol, not the vendor.</p>
 <hr />
 <h2 id="single-instance-in-memory-store-default">Single instance: in-memory store (default)<a class="headerlink" href="#single-instance-in-memory-store-default" title="Permanent link">&para;</a></h2>
 <p>No external dependencies. Counters live in process memory and reset when VibeWarden
@@ -1766,10 +1769,20 @@ instances can race on the same key.</p>
 </span><span id="__span-2-19"><a id="__codelineno-2-19" name="__codelineno-2-19" href="#__codelineno-2-19"></a><span class="w">    </span><span class="nt">requests_per_second</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">100</span>
 </span><span id="__span-2-20"><a id="__codelineno-2-20" name="__codelineno-2-20" href="#__codelineno-2-20"></a><span class="w">    </span><span class="nt">burst</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">200</span>
 </span></code></pre></div>
-<p><strong>Local Redis via Docker Compose:</strong></p>
+<p><strong>Local store via Docker Compose:</strong></p>
 <p>When <code>rate_limit.store</code> is <code>redis</code> and no <code>rate_limit.redis.url</code> is set,
 <code>vibew wrap</code> adds a <code>redis</code> service to the generated <code>docker-compose.yml</code>
 automatically. No manual configuration is needed for local dev.</p>
+<p>That service runs <strong><code>valkey/valkey:9-alpine</code></strong>, not Redis. Valkey is the Linux
+Foundation fork of Redis 7.2.4 under BSD-3-Clause, it is RESP-compatible, and it
+is a third of the size of <code>redis:8-alpine</code>. Redis 7.4 and later are licensed
+RSALv2 / SSPLv1 (Redis 8 adds AGPLv3), none of which is on VibeWarden's approved
+license list. The service name, the <code>redis</code> compose profile and the
+<code>rate_limit.redis.*</code> keys all keep the <code>redis</code> name so that existing stacks and
+configs keep working. The data volume is the one exception: it is now
+<code>valkey-data</code>, because Valkey 9 cannot read the RDB file Redis 7 wrote and would
+crash-loop on the old <code>redis-data</code> volume. See ADR-113 §3 and
+<a href="../upgrading/">Upgrading</a>.</p>
 <hr />
 <h2 id="config-reference">Config reference<a class="headerlink" href="#config-reference" title="Permanent link">&para;</a></h2>
 <h3 id="rate_limit"><code>rate_limit</code><a class="headerlink" href="#rate_limit" title="Permanent link">&para;</a></h3>
