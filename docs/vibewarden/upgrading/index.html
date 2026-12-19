@@ -1204,6 +1204,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#observability-stack-jaeger-220-v0245" class="md-nav__link">
+    <span class="md-ellipsis">
+      Observability stack: Jaeger 2.20 (v0.24.5)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#observability-stack-prometheus-317-v0244" class="md-nav__link">
     <span class="md-ellipsis">
       Observability stack: Prometheus 3.17 (v0.24.4)
@@ -1687,6 +1696,15 @@
   <a href="#invalid-host-rejected-with-400-compression-ignores-request-no-transform-v0240" class="md-nav__link">
     <span class="md-ellipsis">
       Invalid Host rejected with 400; compression ignores request no-transform (v0.24.0)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#observability-stack-jaeger-220-v0245" class="md-nav__link">
+    <span class="md-ellipsis">
+      Observability stack: Jaeger 2.20 (v0.24.5)
     </span>
   </a>
   
@@ -2180,6 +2198,16 @@ behaviours. No config change is required for either.</p>
   <code>Vary: Accept-Encoding</code>, so a cache or CDN in front of VibeWarden may now store
   separate entries per <code>Accept-Encoding</code>.</li>
 </ul>
+<hr />
+<h3 id="observability-stack-jaeger-220-v0245">Observability stack: Jaeger 2.20 (v0.24.5)<a class="headerlink" href="#observability-stack-jaeger-220-v0245" title="Permanent link">&para;</a></h3>
+<p>The generated compose file now pins <code>jaegertracing/jaeger:2.20.0</code> (was 2.6.0,
+whose Alpine 3.21 base is end of life). This only affects projects running the
+<code>observability</code> profile. Regenerate to pick it up. Jaeger still starts with its
+built-in all-in-one config (in-memory storage, OTLP on 4317/4318, UI on 16686),
+so traces stored by the old container are dropped on restart, as before.</p>
+<p>Do not move Jaeger past 2.20 by hand: 2.21 removed the HTTP endpoints the
+provisioned Grafana Jaeger data source uses for its health check, service list
+and search.</p>
 <hr />
 <h3 id="observability-stack-prometheus-317-v0244">Observability stack: Prometheus 3.17 (v0.24.4)<a class="headerlink" href="#observability-stack-prometheus-317-v0244" title="Permanent link">&para;</a></h3>
 <p>The generated compose file now pins <code>prom/prometheus:v3.17.0</code>, which fixes an
