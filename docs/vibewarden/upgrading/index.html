@@ -2476,6 +2476,9 @@ bound with <code>VIBEWARDEN_PG_WAIT_SECONDS</code>, set in the environment of th
 <code>docker compose up</code> that runs the import:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="nv">VIBEWARDEN_PG_WAIT_SECONDS</span><span class="o">=</span><span class="m">300</span><span class="w"> </span>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d
 </span></code></pre></div>
+<p>Accepted values are whole seconds from <code>0</code> to <code>999999</code>, written without
+leading zeros (<code>300</code>, not <code>0300</code>). Anything else is refused before the
+restore starts, with nothing written.</p>
 <p>If it does time out, nothing is lost: your pre-upgrade data is still in
 <code>kratos-db-data</code>, the export is still in <code>kratos-db-dump</code>, and bringing the
 stack up again retries the restore. Check <code>docker compose logs kratos-db</code>
@@ -2547,6 +2550,10 @@ rather than past it.</p>
 <tr>
 <td>The new server did not accept connections in time</td>
 <td><code>kratos-db-import</code> waits <code>VIBEWARDEN_PG_WAIT_SECONDS</code> (default 120) for the new cluster and then exits 1 without writing anything, rather than failing mid-restore. Read <code>docker compose logs kratos-db</code> for the real cause; if the host is simply slow, <code>VIBEWARDEN_PG_WAIT_SECONDS=300 docker compose up -d</code> raises the bound (the generated compose file passes the variable through to the import container).</td>
+</tr>
+<tr>
+<td><code>VIBEWARDEN_PG_WAIT_SECONDS</code> is not a plain whole number</td>
+<td>The wait must be whole seconds from <code>0</code> to <code>999999</code> with no leading zeros (<code>300</code>, not <code>0300</code>): the container shell reads a leading zero as octal, so <code>010</code> would mean 10 seconds to you and 8 to the script. Checked before the restore starts, so nothing is written.</td>
 </tr>
 </tbody>
 </table>
