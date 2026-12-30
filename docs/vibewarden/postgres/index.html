@@ -2241,7 +2241,7 @@ idempotent — running them multiple times on the same database is safe.</p>
 </tr>
 <tr>
 <td><code>verify-ca</code></td>
-<td>TLS required; certificate must be signed by a trusted CA. Use <code>PGSSLROOTCERT</code> to point at the CA bundle.</td>
+<td>TLS required; certificate must be signed by a trusted CA. Use <code>PGSSLROOTCERT</code> to point at the CA bundle. Without one, the system CAs are used and the certificate must also match the server hostname, as with <code>verify-full</code>.</td>
 </tr>
 <tr>
 <td><code>verify-full</code></td>

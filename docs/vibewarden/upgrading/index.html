@@ -1249,6 +1249,24 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#sslmodeverify-ca-without-a-ca-bundle-now-checks-the-host-name-v0261" class="md-nav__link">
+    <span class="md-ellipsis">
+      sslmode=verify-ca without a CA bundle now checks the host name (v0.26.1)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#observability-stack-grafana-1341-v0261" class="md-nav__link">
+    <span class="md-ellipsis">
+      Observability stack: Grafana 13.4.1 (v0.26.1)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#observability-stack-otel-collector-0167-v0250" class="md-nav__link">
     <span class="md-ellipsis">
       Observability stack: OTel Collector 0.167 (v0.25.0)
@@ -1795,6 +1813,24 @@
   <a href="#openbao-storage-backend-file-pebbledb-v0260" class="md-nav__link">
     <span class="md-ellipsis">
       OpenBao storage backend: file → pebbledb (v0.26.0)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sslmodeverify-ca-without-a-ca-bundle-now-checks-the-host-name-v0261" class="md-nav__link">
+    <span class="md-ellipsis">
+      sslmode=verify-ca without a CA bundle now checks the host name (v0.26.1)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#observability-stack-grafana-1341-v0261" class="md-nav__link">
+    <span class="md-ellipsis">
+      Observability stack: Grafana 13.4.1 (v0.26.1)
     </span>
   </a>
   
@@ -2614,6 +2650,20 @@ entrypoint's own <code>su-exec openbao</code> line — as uid 100 it could not w
 generated root token and unseal key back into the owner-only <code>.credentials</code>
 file. It is a one-shot init container on localhost; the long-running <code>openbao</code>
 server runs as uid 100 either way, as it always has.</p>
+<hr />
+<h3 id="sslmodeverify-ca-without-a-ca-bundle-now-checks-the-host-name-v0261"><code>sslmode=verify-ca</code> without a CA bundle now checks the host name (v0.26.1)<a class="headerlink" href="#sslmodeverify-ca-without-a-ca-bundle-now-checks-the-host-name-v0261" title="Permanent link">&para;</a></h3>
+<p>Only affects a <code>database.url</code> that carries <code>sslmode=verify-ca</code> with no CA bundle
+configured (<code>sslrootcert</code>, <code>PGSSLROOTCERT</code> or <code>~/.postgresql/root.crt</code>). The
+audit log connection used to accept any publicly trusted certificate there,
+whatever host it was issued for (GHSA-w722-7wvf-5whx in pgx). It now also
+requires the certificate to match the host, as <code>verify-full</code> does. If the
+connection fails after upgrading, set <code>PGSSLROOTCERT</code> to your database's CA
+bundle, or connect by the name on the certificate.</p>
+<hr />
+<h3 id="observability-stack-grafana-1341-v0261">Observability stack: Grafana 13.4.1 (v0.26.1)<a class="headerlink" href="#observability-stack-grafana-1341-v0261" title="Permanent link">&para;</a></h3>
+<p>The generated compose file now pins <code>grafana/grafana:13.4.1</code>, which carries eight
+CVE fixes. This only affects projects running the <code>observability</code> profile.
+Regenerate to pick it up.</p>
 <hr />
 <h3 id="observability-stack-otel-collector-0167-v0250">Observability stack: OTel Collector 0.167 (v0.25.0)<a class="headerlink" href="#observability-stack-otel-collector-0167-v0250" title="Permanent link">&para;</a></h3>
 <p>The generated compose file now pins
